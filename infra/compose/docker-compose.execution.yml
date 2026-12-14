@@ -1,0 +1,71 @@
+name: leetlab-judge0
+
+x-judge-env: &judge-env
+  POSTGRES_HOST: judge-db
+  POSTGRES_DB: judge0
+  POSTGRES_USER: judge0
+  POSTGRES_PASSWORD: ${JUDGE0_POSTGRES_PASSWORD:-judge0_local_dev}
+  REDIS_HOST: judge-redis
+  ALLOW_ENABLE_NETWORK: "false"
+  ENABLE_NETWORK: "false"
+  ENABLE_BATCHED_SUBMISSIONS: "true"
+  ALLOW_ENABLE_PER_PROCESS_AND_THREAD_TIME_LIMIT: "false"
+  ALLOW_ENABLE_PER_PROCESS_AND_THREAD_MEMORY_LIMIT: "false"
+  COUNT: "4"
+
+services:
+  judge-api:
+    image: judge0/judge0:1.13.1
+    profiles: [judge]
+    privileged: true
+    environment: *judge-env
+    ports:
+      - "127.0.0.1:2358:2358"
+    depends_on:
+      judge-db:
+        condition: service_healthy
+      judge-redis:
+        condition: service_started
+    networks: [judge, ingress]
+    restart: unless-stopped
+
+  judge-worker:
+    image: judge0/judge0:1.13.1
+    profiles: [judge]
+    privileged: true
+    command: ["./scripts/workers"]
+    environment: *judge-env
+    depends_on:
+      judge-api:
+        condition: service_started
+    networks: [judge]
+    restart: unless-stopped
+
+  judge-db:
+    image: postgres:16-alpine
+    profiles: [judge]
+    environment:
+      POSTGRES_DB: judge0
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: ${JUDGE0_POSTGRES_PASSWORD:-judge0_local_dev}
+    volumes:
+      - judge-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "judge0", "-d", "judge0"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    networks: [judge]
+
+  judge-redis:
+    image: redis:7-alpine
+    profiles: [judge]
+    networks: [judge]
+
+networks:
+  ingress: {}
+  judge:
+    internal: true
+
+volumes:
+  judge-db:

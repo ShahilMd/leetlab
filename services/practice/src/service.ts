@@ -12,6 +12,10 @@ export class PracticeService {
     return this.repository.create(userId, input, hash);
   }
 
+  async getProgress(userId: string) {
+    return { solvedCount: await this.repository.countSolved(userId) };
+  }
+
   async getSubmission(userId: string, id: string) {
     const row = await this.repository.get(userId, id);
     if (!row) throw new AppError({ code: "NOT_FOUND", message: "Submission not found" });

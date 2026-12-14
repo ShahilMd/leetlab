@@ -4,6 +4,8 @@ import { connect } from "nats";
 import { PrismaClient } from "../node_modules/.prisma/practice-client/index.js";
 import { loadPracticeEnv } from "./env";
 import { startExecutionPublisher } from "./events";
+import { registerExecutionJobs } from "./execution-rpc";
+import { createExecutionRepository } from "./repository/execution";
 import { createExecutionOutbox, createSubmissionRepository } from "./repository/prisma";
 import { bindServer, createPracticeServer } from "./server";
 import { PracticeService } from "./service";
@@ -22,6 +24,9 @@ if (process.env.PRACTICE_DATABASE_URL) {
     issuer: env.AUTH_JWT_ISSUER,
     audience: env.AUTH_JWT_AUDIENCE,
   });
+  if (env.EXECUTION_VALIDATION_SECRET) {
+    registerExecutionJobs(server, createExecutionRepository(db), env.EXECUTION_VALIDATION_SECRET);
+  }
   await db.$connect();
   const nats = await connect({
     servers: env.NATS_URL,

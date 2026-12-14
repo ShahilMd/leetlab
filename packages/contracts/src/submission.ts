@@ -28,6 +28,94 @@ export const submissionRequestSchema = runSubmissionSchema
     path: ["stdin"],
     message: "Custom input is only supported for runs",
   });
+
+/**
+ * Terminal verdicts a judge may report. Judge0 Community Edition exposes no
+ * memory-limit status, so an exhausted memory limit surfaces as RUNTIME_ERROR
+ * rather than a distinct verdict.
+ */
+export const verdictSchema = z.enum([
+  "ACCEPTED",
+  "WRONG_ANSWER",
+  "TIME_LIMIT_EXCEEDED",
+  "COMPILATION_ERROR",
+  "RUNTIME_ERROR",
+  "INTERNAL_ERROR",
+]);
+export type Verdict = z.infer<typeof verdictSchema>;
+
+export const MAX_TESTCASES_PER_SUBMISSION = 100;
+const boundedCaseOutput = z.string().max(4096);
+
+export const executionCaseResultSchema = z.strictObject({
+  ordinal: z.number().int().nonnegative(),
+  verdict: verdictSchema,
+  passed: z.boolean(),
+  timeMs: z.number().nonnegative().nullish(),
+  memoryKb: z.number().nonnegative().nullish(),
+  stdout: boundedCaseOutput.nullish(),
+  stderr: boundedCaseOutput.nullish(),
+});
+export type ExecutionCaseResult = z.infer<typeof executionCaseResultSchema>;
+
+/**
+ * Full execution payload for private transport. The request event carries only an ID.
+ */
+export const executionReplayPayloadSchema = z.strictObject({
+  submissionId: problemIdSchema,
+  userId: problemIdSchema,
+  problemId: problemIdSchema,
+  kind: submissionKindSchema,
+  language: submissionLanguageSchema,
+  code: boundedText,
+  stdin: boundedText.optional(),
+  requestedAt: z.iso.datetime(),
+});
+export type ExecutionReplayPayload = z.infer<typeof executionReplayPayloadSchema>;
+
+/** Payload of leetlab.execution.completed.v1. */
+export const executionCompletedEventSchema = z.strictObject({
+  submissionId: problemIdSchema,
+  verdict: verdictSchema,
+  passed: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
+  cases: z.array(executionCaseResultSchema).max(MAX_TESTCASES_PER_SUBMISSION),
+  message: z.string().max(512).optional(),
+  completedAt: z.iso.datetime(),
+});
+export type ExecutionCompletedEvent = z.infer<typeof executionCompletedEventSchema>;
+
+/**
+ * Payload of leetlab.execution.dlq.v1. The job exhausted its bounded retries
+ * and will not be redelivered.
+ */
+export const executionDeadLetterEventSchema = z.strictObject({
+  submissionId: problemIdSchema,
+  attempts: z.number().int().positive(),
+  reason: z.string().min(1).max(512),
+  failedAt: z.iso.datetime(),
+});
+export type ExecutionDeadLetterEvent = z.infer<typeof executionDeadLetterEventSchema>;
+export const executionVerdictSchema = z.enum([
+  ...verdictSchema.options,
+  "COMPLETED",
+  "JUDGE_ERROR",
+  "PROBLEM_UNAVAILABLE",
+]);
+export const executionResultSchema = z.object({
+  ordinal: z.number().int().nonnegative().max(100),
+  verdict: executionVerdictSchema,
+  stdout: z.string().max(4096).optional(),
+  runtimeMs: z.number().int().nonnegative().optional(),
+  memoryKb: z.number().int().nonnegative().optional(),
+});
+export const executionCompleteSchema = z.object({
+  id: problemIdSchema,
+  delivery: z.number().int().positive().max(2_147_483_647),
+  verdict: executionVerdictSchema,
+  results: z.array(executionResultSchema).max(100),
+});
+
 export const submissionViewSchema = z.object({
   id: problemIdSchema,
   problemId: problemIdSchema,
@@ -35,7 +123,8 @@ export const submissionViewSchema = z.object({
   kind: submissionKindSchema,
   status: z.enum(["QUEUED", "RUNNING", "DONE", "FAILED"]),
   createdAt: z.iso.datetime(),
-  verdict: z.string().optional(),
+  verdict: executionVerdictSchema.optional(),
+  results: z.array(executionResultSchema),
 });
 export const submissionHistoryQuerySchema = z.object({
   cursor: problemIdSchema.optional(),

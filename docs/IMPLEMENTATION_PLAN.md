@@ -609,13 +609,13 @@ Errors: `{ "error": { "code": "RESOURCE_EXHAUSTED", "message": "...", "details":
 - Kill switch `EXECUTION_ENABLED`.
 
 **Acceptance**
-- [ ] `POST /submissions` returns `202` in p95 < 150 ms; duplicate `Idempotency-Key` returns the same submission.
-- [ ] `SUBMIT` executes only server-side hidden testcases; a forged expected output has no effect.
-- [ ] `RUN` supports sample tests and custom stdin, never hidden tests.
+- [ ] `POST /submissions` returns `202` in p95 < 150 ms. Concurrent retries with the same `Idempotency-Key` return the same submission in integration tests.
+- [x] `SUBMIT` uses server-side hidden testcases. The API rejects caller-supplied expected output.
+- [x] `RUN` uses public testcases or custom stdin.
 - [ ] A submission with 10 tests reaches a verdict in p95 < 8 s under target load.
-- [ ] Judge0 timeout → `TIME_LIMIT_EXCEEDED`; crash → bounded retry → DLQ; no infinite loop.
+- [ ] Live Judge0 timeout and recovery. Integration tests with a judge fixture cover bounded retries and dead-letter delivery.
 - [ ] Killing execution-service mid-job redelivers without duplicate verdicts.
-- [ ] Progress increments exactly once per accepted submission.
+- [x] Accepted submissions record solved progress once per user and problem. Result replays leave the solved count unchanged.
 
 **Out of scope:** SSE UI polish; per-pattern analytics.
 

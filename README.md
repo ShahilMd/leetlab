@@ -158,11 +158,31 @@ to enable the gateway routes.
 | `POST /api/v1/executions/run` | Queues a run with optional custom stdin and an optional idempotency key |
 | `GET /api/v1/submissions/:id` | Returns the caller's submission status |
 | `GET /api/v1/problems/:id/submissions` | Pages through the caller's history for that problem |
+| `GET /api/v1/me/progress` | Returns the caller's number of solved problems |
 
 Writes require authentication and CSRF. The intake caps each account at three queued
 or running jobs, ten runs per minute, and five submits per minute. Practice stores
 the source and custom stdin privately and publishes only the submission ID through its
-transactional outbox. Jobs remain queued while the execution consumer is under development.
+transactional outbox. The worker claims jobs through authenticated Practice gRPC,
+selects hidden cases for submits and public cases for sample runs, and writes
+verdicts and solved progress back through Practice. Custom runs return their
+bounded stdout. Hidden testcase contents, expected outputs, and stdout stay private.
+
+The worker is enabled when `EXECUTION_ENABLED=true` and both
+`EXECUTION_PRACTICE_GRPC_URL` and `EXECUTION_CATALOG_GRPC_URL` are set. Configure
+the same `EXECUTION_VALIDATION_SECRET` on all three services. Turning execution
+off leaves new jobs queued. After three failed judging deliveries, the worker
+records `JUDGE_ERROR` and sends the submission ID to the JetStream dead-letter stream.
+
+The optional Judge0 CE profile pins version 1.13.1, binds the API to loopback,
+and caps Judge0 workers at four. Run it on a dedicated Judge0-compatible Linux
+host. The upstream isolate runtime for this release expects cgroup v1 and the
+profile uses privileged containers.
+
+```bash
+docker compose -f infra/compose/docker-compose.execution.yml --profile judge up -d
+JUDGE0_SMOKE_URL=http://127.0.0.1:2358 pnpm --filter @leetlab/execution-service test
+```
 
 ## Contract generation
 

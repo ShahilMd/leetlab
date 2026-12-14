@@ -6,6 +6,7 @@ import type {
 
 export interface SubmissionRepository {
   create(userId: string, input: SubmissionRequest, requestHash: string): Promise<SubmissionView>;
+  countSolved(userId: string): Promise<number>;
   get(userId: string, id: string): Promise<SubmissionView | null>;
   history(
     userId: string,

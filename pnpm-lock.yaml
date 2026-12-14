@@ -501,6 +501,9 @@ importers:
       '@leetlab/observability':
         specifier: workspace:*
         version: link:../../packages/observability
+      nats:
+        specifier: ^2.29.3
+        version: 2.29.3
       zod:
         specifier: ^4.0.0
         version: 4.6.7

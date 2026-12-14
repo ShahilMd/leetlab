@@ -1,5 +1,6 @@
-import type { SubmissionView } from "@leetlab/contracts";
+import { executionResultSchema, type SubmissionView } from "@leetlab/contracts";
 import { AppError } from "@leetlab/errors";
+import { z } from "zod";
 import type { Prisma, PrismaClient } from "../../node_modules/.prisma/practice-client/index.js";
 import type { ExecutionOutbox, SubmissionRepository } from "../repository";
 
@@ -10,12 +11,18 @@ const summary = {
   status: true,
   kind: true,
   verdict: true,
+  results: true,
   createdAt: true,
 } satisfies Prisma.SubmissionSelect;
 type Row = Prisma.SubmissionGetPayload<{ select: typeof summary }>;
 
 function toView(row: Row): SubmissionView {
-  return { ...row, createdAt: row.createdAt.toISOString(), verdict: row.verdict ?? undefined };
+  return {
+    ...row,
+    createdAt: row.createdAt.toISOString(),
+    verdict: row.verdict ?? undefined,
+    results: z.array(executionResultSchema).parse(row.results),
+  };
 }
 
 export function createSubmissionRepository(db: PrismaClient): SubmissionRepository {
@@ -55,6 +62,8 @@ export function createSubmissionRepository(db: PrismaClient): SubmissionReposito
         return toView(row);
       });
     },
+
+    countSolved: (userId) => db.solvedProblem.count({ where: { userId } }),
 
     async get(userId, id) {
       const row = await db.submission.findUnique({ where: { id, userId }, select: summary });

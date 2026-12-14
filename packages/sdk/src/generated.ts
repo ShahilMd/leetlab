@@ -3513,7 +3513,16 @@ export interface paths {
                                 status: "QUEUED" | "RUNNING" | "DONE" | "FAILED";
                                 /** Format: date-time */
                                 createdAt: string;
-                                verdict?: string;
+                                /** @enum {string} */
+                                verdict?: "ACCEPTED" | "WRONG_ANSWER" | "TIME_LIMIT_EXCEEDED" | "COMPILATION_ERROR" | "RUNTIME_ERROR" | "INTERNAL_ERROR" | "COMPLETED" | "JUDGE_ERROR" | "PROBLEM_UNAVAILABLE";
+                                results: {
+                                    ordinal: number;
+                                    /** @enum {string} */
+                                    verdict: "ACCEPTED" | "WRONG_ANSWER" | "TIME_LIMIT_EXCEEDED" | "COMPILATION_ERROR" | "RUNTIME_ERROR" | "INTERNAL_ERROR" | "COMPLETED" | "JUDGE_ERROR" | "PROBLEM_UNAVAILABLE";
+                                    stdout?: string;
+                                    runtimeMs?: number;
+                                    memoryKb?: number;
+                                }[];
                             };
                             meta: {
                                 requestId: string;
@@ -3724,7 +3733,16 @@ export interface paths {
                                 status: "QUEUED" | "RUNNING" | "DONE" | "FAILED";
                                 /** Format: date-time */
                                 createdAt: string;
-                                verdict?: string;
+                                /** @enum {string} */
+                                verdict?: "ACCEPTED" | "WRONG_ANSWER" | "TIME_LIMIT_EXCEEDED" | "COMPILATION_ERROR" | "RUNTIME_ERROR" | "INTERNAL_ERROR" | "COMPLETED" | "JUDGE_ERROR" | "PROBLEM_UNAVAILABLE";
+                                results: {
+                                    ordinal: number;
+                                    /** @enum {string} */
+                                    verdict: "ACCEPTED" | "WRONG_ANSWER" | "TIME_LIMIT_EXCEEDED" | "COMPILATION_ERROR" | "RUNTIME_ERROR" | "INTERNAL_ERROR" | "COMPLETED" | "JUDGE_ERROR" | "PROBLEM_UNAVAILABLE";
+                                    stdout?: string;
+                                    runtimeMs?: number;
+                                    memoryKb?: number;
+                                }[];
                             };
                             meta: {
                                 requestId: string;
@@ -3884,6 +3902,192 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                solvedCount: number;
+                            };
+                            meta: {
+                                requestId: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                details?: unknown | null;
+                                requestId?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                details?: unknown | null;
+                                requestId?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                details?: unknown | null;
+                                requestId?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                details?: unknown | null;
+                                requestId?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                details?: unknown | null;
+                                requestId?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                details?: unknown | null;
+                                requestId?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                details?: unknown | null;
+                                requestId?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                details?: unknown | null;
+                                requestId?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                504: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                details?: unknown | null;
+                                requestId?: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/submissions/{id}": {
         parameters: {
             query?: never;
@@ -3922,7 +4126,16 @@ export interface paths {
                                 status: "QUEUED" | "RUNNING" | "DONE" | "FAILED";
                                 /** Format: date-time */
                                 createdAt: string;
-                                verdict?: string;
+                                /** @enum {string} */
+                                verdict?: "ACCEPTED" | "WRONG_ANSWER" | "TIME_LIMIT_EXCEEDED" | "COMPILATION_ERROR" | "RUNTIME_ERROR" | "INTERNAL_ERROR" | "COMPLETED" | "JUDGE_ERROR" | "PROBLEM_UNAVAILABLE";
+                                results: {
+                                    ordinal: number;
+                                    /** @enum {string} */
+                                    verdict: "ACCEPTED" | "WRONG_ANSWER" | "TIME_LIMIT_EXCEEDED" | "COMPILATION_ERROR" | "RUNTIME_ERROR" | "INTERNAL_ERROR" | "COMPLETED" | "JUDGE_ERROR" | "PROBLEM_UNAVAILABLE";
+                                    stdout?: string;
+                                    runtimeMs?: number;
+                                    memoryKb?: number;
+                                }[];
                             };
                             meta: {
                                 requestId: string;
@@ -4125,7 +4338,16 @@ export interface paths {
                                 status: "QUEUED" | "RUNNING" | "DONE" | "FAILED";
                                 /** Format: date-time */
                                 createdAt: string;
-                                verdict?: string;
+                                /** @enum {string} */
+                                verdict?: "ACCEPTED" | "WRONG_ANSWER" | "TIME_LIMIT_EXCEEDED" | "COMPILATION_ERROR" | "RUNTIME_ERROR" | "INTERNAL_ERROR" | "COMPLETED" | "JUDGE_ERROR" | "PROBLEM_UNAVAILABLE";
+                                results: {
+                                    ordinal: number;
+                                    /** @enum {string} */
+                                    verdict: "ACCEPTED" | "WRONG_ANSWER" | "TIME_LIMIT_EXCEEDED" | "COMPILATION_ERROR" | "RUNTIME_ERROR" | "INTERNAL_ERROR" | "COMPLETED" | "JUDGE_ERROR" | "PROBLEM_UNAVAILABLE";
+                                    stdout?: string;
+                                    runtimeMs?: number;
+                                    memoryKb?: number;
+                                }[];
                             }[];
                             meta: {
                                 requestId: string;

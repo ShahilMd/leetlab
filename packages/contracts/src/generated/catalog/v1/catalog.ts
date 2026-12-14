@@ -146,6 +146,27 @@ export interface CatalogVersionSummary {
   publishedAt: string;
 }
 
+export interface GetTestcasesForExecutionRequest {
+  problemId: string;
+  /** "HIDDEN" judges a submission, "PUBLIC" runs sample testcases. */
+  visibility: string;
+}
+
+export interface ExecutionTestcase {
+  ordinal: number;
+  inputRef: string;
+  expectedRef: string;
+  inputHash: string;
+  expectedHash: string;
+  weight: number;
+}
+
+export interface TestcaseBundle {
+  problemId: string;
+  version: number;
+  testcases: ExecutionTestcase[];
+}
+
 export interface ListVersionsResponse {
   versions: CatalogVersionSummary[];
   nextCursor: number;
@@ -2290,6 +2311,369 @@ export const CatalogVersionSummary: MessageFns<CatalogVersionSummary> = {
   },
 };
 
+function createBaseGetTestcasesForExecutionRequest(): GetTestcasesForExecutionRequest {
+  return { problemId: "", visibility: "" };
+}
+
+export const GetTestcasesForExecutionRequest: MessageFns<GetTestcasesForExecutionRequest> = {
+  encode(message: GetTestcasesForExecutionRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.problemId !== "") {
+      writer.uint32(10).string(message.problemId);
+    }
+    if (message.visibility !== "") {
+      writer.uint32(18).string(message.visibility);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): GetTestcasesForExecutionRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseGetTestcasesForExecutionRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.problemId = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.visibility = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): GetTestcasesForExecutionRequest {
+    return {
+      problemId: isSet(object.problemId)
+        ? globalThis.String(object.problemId)
+        : isSet(object.problem_id)
+        ? globalThis.String(object.problem_id)
+        : "",
+      visibility: isSet(object.visibility) ? globalThis.String(object.visibility) : "",
+    };
+  },
+
+  toJSON(message: GetTestcasesForExecutionRequest): unknown {
+    const obj: any = {};
+    if (message.problemId !== "") {
+      obj.problemId = message.problemId;
+    }
+    if (message.visibility !== "") {
+      obj.visibility = message.visibility;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<GetTestcasesForExecutionRequest>, I>>(base?: I): GetTestcasesForExecutionRequest {
+    return GetTestcasesForExecutionRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<GetTestcasesForExecutionRequest>, I>>(
+    object: I,
+  ): GetTestcasesForExecutionRequest {
+    const message = createBaseGetTestcasesForExecutionRequest();
+    message.problemId = object.problemId ?? "";
+    message.visibility = object.visibility ?? "";
+    return message;
+  },
+};
+
+function createBaseExecutionTestcase(): ExecutionTestcase {
+  return { ordinal: 0, inputRef: "", expectedRef: "", inputHash: "", expectedHash: "", weight: 0 };
+}
+
+export const ExecutionTestcase: MessageFns<ExecutionTestcase> = {
+  encode(message: ExecutionTestcase, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.ordinal !== 0) {
+      writer.uint32(8).uint32(message.ordinal);
+    }
+    if (message.inputRef !== "") {
+      writer.uint32(18).string(message.inputRef);
+    }
+    if (message.expectedRef !== "") {
+      writer.uint32(26).string(message.expectedRef);
+    }
+    if (message.inputHash !== "") {
+      writer.uint32(34).string(message.inputHash);
+    }
+    if (message.expectedHash !== "") {
+      writer.uint32(42).string(message.expectedHash);
+    }
+    if (message.weight !== 0) {
+      writer.uint32(48).uint32(message.weight);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ExecutionTestcase {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseExecutionTestcase();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 8) {
+              break;
+            }
+
+            message.ordinal = reader.uint32();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.inputRef = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.expectedRef = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.inputHash = reader.string();
+            continue;
+          }
+          case 5: {
+            if (tag !== 42) {
+              break;
+            }
+
+            message.expectedHash = reader.string();
+            continue;
+          }
+          case 6: {
+            if (tag !== 48) {
+              break;
+            }
+
+            message.weight = reader.uint32();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ExecutionTestcase {
+    return {
+      ordinal: isSet(object.ordinal) ? globalThis.Number(object.ordinal) : 0,
+      inputRef: isSet(object.inputRef)
+        ? globalThis.String(object.inputRef)
+        : isSet(object.input_ref)
+        ? globalThis.String(object.input_ref)
+        : "",
+      expectedRef: isSet(object.expectedRef)
+        ? globalThis.String(object.expectedRef)
+        : isSet(object.expected_ref)
+        ? globalThis.String(object.expected_ref)
+        : "",
+      inputHash: isSet(object.inputHash)
+        ? globalThis.String(object.inputHash)
+        : isSet(object.input_hash)
+        ? globalThis.String(object.input_hash)
+        : "",
+      expectedHash: isSet(object.expectedHash)
+        ? globalThis.String(object.expectedHash)
+        : isSet(object.expected_hash)
+        ? globalThis.String(object.expected_hash)
+        : "",
+      weight: isSet(object.weight) ? globalThis.Number(object.weight) : 0,
+    };
+  },
+
+  toJSON(message: ExecutionTestcase): unknown {
+    const obj: any = {};
+    if (message.ordinal !== 0) {
+      obj.ordinal = Math.round(message.ordinal);
+    }
+    if (message.inputRef !== "") {
+      obj.inputRef = message.inputRef;
+    }
+    if (message.expectedRef !== "") {
+      obj.expectedRef = message.expectedRef;
+    }
+    if (message.inputHash !== "") {
+      obj.inputHash = message.inputHash;
+    }
+    if (message.expectedHash !== "") {
+      obj.expectedHash = message.expectedHash;
+    }
+    if (message.weight !== 0) {
+      obj.weight = Math.round(message.weight);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ExecutionTestcase>, I>>(base?: I): ExecutionTestcase {
+    return ExecutionTestcase.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ExecutionTestcase>, I>>(object: I): ExecutionTestcase {
+    const message = createBaseExecutionTestcase();
+    message.ordinal = object.ordinal ?? 0;
+    message.inputRef = object.inputRef ?? "";
+    message.expectedRef = object.expectedRef ?? "";
+    message.inputHash = object.inputHash ?? "";
+    message.expectedHash = object.expectedHash ?? "";
+    message.weight = object.weight ?? 0;
+    return message;
+  },
+};
+
+function createBaseTestcaseBundle(): TestcaseBundle {
+  return { problemId: "", version: 0, testcases: [] };
+}
+
+export const TestcaseBundle: MessageFns<TestcaseBundle> = {
+  encode(message: TestcaseBundle, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.problemId !== "") {
+      writer.uint32(10).string(message.problemId);
+    }
+    if (message.version !== 0) {
+      writer.uint32(16).uint32(message.version);
+    }
+    for (const v of message.testcases) {
+      ExecutionTestcase.encode(v!, writer.uint32(26).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): TestcaseBundle {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseTestcaseBundle();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.problemId = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 16) {
+              break;
+            }
+
+            message.version = reader.uint32();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.testcases.push(ExecutionTestcase.decode(reader, reader.uint32()));
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): TestcaseBundle {
+    return {
+      problemId: isSet(object.problemId)
+        ? globalThis.String(object.problemId)
+        : isSet(object.problem_id)
+        ? globalThis.String(object.problem_id)
+        : "",
+      version: isSet(object.version) ? globalThis.Number(object.version) : 0,
+      testcases: globalThis.Array.isArray(object?.testcases)
+        ? object.testcases.map((e: any) => ExecutionTestcase.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: TestcaseBundle): unknown {
+    const obj: any = {};
+    if (message.problemId !== "") {
+      obj.problemId = message.problemId;
+    }
+    if (message.version !== 0) {
+      obj.version = Math.round(message.version);
+    }
+    if (message.testcases?.length) {
+      obj.testcases = message.testcases.map((e) => ExecutionTestcase.toJSON(e));
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<TestcaseBundle>, I>>(base?: I): TestcaseBundle {
+    return TestcaseBundle.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<TestcaseBundle>, I>>(object: I): TestcaseBundle {
+    const message = createBaseTestcaseBundle();
+    message.problemId = object.problemId ?? "";
+    message.version = object.version ?? 0;
+    message.testcases = object.testcases?.map((e) => ExecutionTestcase.fromPartial(e)) || [];
+    return message;
+  },
+};
+
 function createBaseListVersionsResponse(): ListVersionsResponse {
   return { versions: [], nextCursor: 0 };
 }
@@ -2672,6 +3056,61 @@ export const CatalogAdminServiceClient = makeGenericClientConstructor(
 ) as unknown as {
   new (address: string, credentials: ChannelCredentials, options?: Partial<ClientOptions>): CatalogAdminServiceClient;
   service: typeof CatalogAdminServiceService;
+  serviceName: string;
+};
+
+/**
+ * Internal only. The judging path needs the private testcase bundle, which the
+ * public CatalogService never returns. Callers authenticate with the shared
+ * catalog<->execution token in x-leetlab-internal-token metadata.
+ */
+export type CatalogExecutionServiceService = typeof CatalogExecutionServiceService;
+export const CatalogExecutionServiceService = {
+  getTestcasesForExecution: {
+    path: "/catalog.v1.CatalogExecutionService/GetTestcasesForExecution" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: GetTestcasesForExecutionRequest): Buffer =>
+      Buffer.from(GetTestcasesForExecutionRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): GetTestcasesForExecutionRequest =>
+      GetTestcasesForExecutionRequest.decode(value),
+    responseSerialize: (value: TestcaseBundle): Buffer => Buffer.from(TestcaseBundle.encode(value).finish()),
+    responseDeserialize: (value: Buffer): TestcaseBundle => TestcaseBundle.decode(value),
+  },
+} as const;
+
+export interface CatalogExecutionServiceServer extends UntypedServiceImplementation {
+  getTestcasesForExecution: handleUnaryCall<GetTestcasesForExecutionRequest, TestcaseBundle>;
+}
+
+export interface CatalogExecutionServiceClient extends Client {
+  getTestcasesForExecution(
+    request: GetTestcasesForExecutionRequest,
+    callback: (error: ServiceError | null, response: TestcaseBundle) => void,
+  ): ClientUnaryCall;
+  getTestcasesForExecution(
+    request: GetTestcasesForExecutionRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: TestcaseBundle) => void,
+  ): ClientUnaryCall;
+  getTestcasesForExecution(
+    request: GetTestcasesForExecutionRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: TestcaseBundle) => void,
+  ): ClientUnaryCall;
+}
+
+export const CatalogExecutionServiceClient = makeGenericClientConstructor(
+  CatalogExecutionServiceService,
+  "catalog.v1.CatalogExecutionService",
+) as unknown as {
+  new (
+    address: string,
+    credentials: ChannelCredentials,
+    options?: Partial<ClientOptions>,
+  ): CatalogExecutionServiceClient;
+  service: typeof CatalogExecutionServiceService;
   serviceName: string;
 };
 

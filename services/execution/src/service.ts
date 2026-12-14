@@ -77,7 +77,7 @@ export class ExecutionService {
         if (results.length !== cases.length) {
           throw new AppError({ code: "UNAVAILABLE", message: "Judge returned incomplete results" });
         }
-        if (!results.every(Boolean)) return { passed: false };
+        if (!results.every(({ verdict }) => verdict === "ACCEPTED")) return { passed: false };
       }
       return { passed: true };
     } finally {

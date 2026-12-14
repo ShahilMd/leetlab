@@ -7,6 +7,9 @@ export {
   CatalogAdminServiceClient,
   type CatalogAdminServiceServer,
   CatalogAdminServiceService,
+  CatalogExecutionServiceClient,
+  type CatalogExecutionServiceServer,
+  CatalogExecutionServiceService,
   CatalogServiceClient,
   type CatalogServiceServer,
   CatalogServiceService,
@@ -20,6 +23,7 @@ export {
   type ProblemSummary,
   type PublicProblem,
   type PublishedRevision,
+  type TestcaseBundle,
 } from "./generated/catalog/v1/catalog";
 export {
   HealthServiceClient,
@@ -56,9 +60,16 @@ export {
   type VerifyEmailResponse,
 } from "./generated/identity/v1/identity";
 export {
+  type CompleteExecutionRequest,
   type CreateSubmissionRequest,
+  type ExecutionJob,
+  ExecutionJobServiceClient,
+  type ExecutionJobServiceServer,
+  ExecutionJobServiceService,
+  type ExecutionTestResult,
   type ListProblemSubmissionsRequest,
   type ListProblemSubmissionsResponse,
+  type PracticeProgress,
   SubmissionServiceClient,
   type SubmissionServiceServer,
   SubmissionServiceService,
