@@ -27,6 +27,7 @@
       "persistent": true,
       "passThroughEnv": [
         "CATALOG_*",
+        "PRACTICE_*",
         "EXECUTION_*",
         "JUDGE0_URL",
         "S3_*",

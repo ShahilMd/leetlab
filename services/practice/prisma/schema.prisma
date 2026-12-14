@@ -1,0 +1,60 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/practice-client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("PRACTICE_DATABASE_URL")
+  schemas  = ["practice"]
+}
+
+enum SubmissionKind {
+  RUN
+  SUBMIT
+
+  @@schema("practice")
+}
+
+enum SubmissionStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+
+  @@schema("practice")
+}
+
+model Submission {
+  id             String           @id @default(uuid()) @db.Uuid
+  userId         String           @db.Uuid
+  problemId      String           @db.Uuid
+  kind           SubmissionKind
+  status         SubmissionStatus @default(QUEUED)
+  language       String
+  code           String
+  stdin          String?
+  idempotencyKey String
+  requestHash    String
+  verdict        String?
+  createdAt      DateTime         @default(now())
+  outbox         ExecutionOutbox?
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, kind, createdAt])
+  @@index([userId, status])
+  @@index([userId, problemId, createdAt, id])
+  @@map("submissions")
+  @@schema("practice")
+}
+
+model ExecutionOutbox {
+  submissionId String     @id @db.Uuid
+  submission   Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+  deliveredAt  DateTime?
+
+  @@index([deliveredAt, createdAt, submissionId])
+  @@map("execution_outbox")
+  @@schema("practice")
+}

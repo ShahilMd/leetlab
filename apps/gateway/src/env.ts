@@ -17,6 +17,7 @@ export const gatewayEnvSchema = baseEnvSchema.merge(authEnvSchema).extend({
   GATEWAY_IP_HASH_SECRET: z
     .string()
     .min(32, "GATEWAY_IP_HASH_SECRET must be at least 32 characters"),
+  PRACTICE_GRPC_URL: z.string().min(1).optional(),
   CATALOG_GRPC_URL: z.string().min(1).default("localhost:50052"),
   IDENTITY_GRPC_URL: z.string().min(1).default("localhost:50051"),
 });

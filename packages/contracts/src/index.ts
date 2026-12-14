@@ -55,3 +55,13 @@ export {
   type VerifyEmailRequest,
   type VerifyEmailResponse,
 } from "./generated/identity/v1/identity";
+export {
+  type CreateSubmissionRequest,
+  type ListProblemSubmissionsRequest,
+  type ListProblemSubmissionsResponse,
+  SubmissionServiceClient,
+  type SubmissionServiceServer,
+  SubmissionServiceService,
+  type SubmissionView,
+} from "./generated/practice/v1/submission";
+export * from "./submission";

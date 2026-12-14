@@ -1,0 +1,37 @@
+import { credentials, Metadata } from "@grpc/grpc-js";
+import {
+  type ListProblemSubmissionsRequest,
+  type ListProblemSubmissionsResponse,
+  type SubmissionRequest,
+  SubmissionServiceClient,
+  type SubmissionView,
+} from "@leetlab/contracts";
+import { invoke } from "./grpc-client";
+
+export interface PracticeClient {
+  create(input: SubmissionRequest, token: string): Promise<SubmissionView>;
+  get(id: string, token: string): Promise<SubmissionView>;
+  history(
+    input: ListProblemSubmissionsRequest,
+    token: string,
+  ): Promise<ListProblemSubmissionsResponse>;
+}
+
+function authorization(token: string) {
+  const metadata = new Metadata();
+  metadata.set("authorization", `Bearer ${token}`);
+  return metadata;
+}
+
+export function createPracticeClient(url: string): PracticeClient & { close(): void } {
+  const client = new SubmissionServiceClient(url, credentials.createInsecure());
+  return {
+    create: (input, token) =>
+      invoke(client.createSubmission.bind(client), input, 2000, authorization(token)),
+    get: (id, token) =>
+      invoke(client.getSubmission.bind(client), { id }, 500, authorization(token)),
+    history: (input, token) =>
+      invoke(client.listProblemSubmissions.bind(client), input, 500, authorization(token)),
+    close: () => client.close(),
+  };
+}
