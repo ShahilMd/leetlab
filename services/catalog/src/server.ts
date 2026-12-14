@@ -1,4 +1,5 @@
-import { Server, status } from "@grpc/grpc-js";
+import { Server, ServerCredentials, status } from "@grpc/grpc-js";
+import type { AccessTokenConfig } from "@leetlab/auth";
 import {
   type CatalogServiceServer,
   CatalogServiceService,
@@ -7,12 +8,25 @@ import {
   problemIdSchema,
   problemListQuerySchema,
 } from "@leetlab/contracts";
+import { isAppError } from "@leetlab/errors";
 import type { Logger } from "@leetlab/observability";
-import type { CatalogRepository } from "./repository";
-
+import { registerAdminRpc } from "./admin-rpc";
 import { rpcError } from "./rpc-error";
+import type { CatalogService } from "./service";
 
-export function createCatalogServer(repository: CatalogRepository, logger: Logger): Server {
+interface CatalogServerOptions {
+  service: CatalogService;
+  jwt: AccessTokenConfig;
+  logger: Logger;
+  checkReady: () => Promise<unknown>;
+}
+
+export function createCatalogServer({
+  service,
+  jwt,
+  logger,
+  checkReady,
+}: CatalogServerOptions): Server {
   const server = new Server();
   const handlers: CatalogServiceServer = {
     async listProblems({ request }, callback) {
@@ -30,7 +44,7 @@ export function createCatalogServer(repository: CatalogRepository, logger: Logge
         return;
       }
       try {
-        callback(null, await repository.list(query.data));
+        callback(null, await service.listProblems(query.data));
       } catch (error) {
         logger.error({ err: error }, "catalog list failed");
         callback(rpcError(status.INTERNAL, "Internal server error"));
@@ -43,29 +57,43 @@ export function createCatalogServer(repository: CatalogRepository, logger: Logge
         return;
       }
       try {
-        const problem = await repository.getPublic(request.id);
-        if (!problem) {
-          callback(rpcError(status.NOT_FOUND, "Problem not found"));
+        callback(null, await service.getProblemPublic(request.id));
+      } catch (error) {
+        if (isAppError(error) && error.code === "NOT_FOUND") {
+          callback(rpcError(status.NOT_FOUND, error.message));
           return;
         }
-        callback(null, problem);
-      } catch (error) {
         logger.error({ err: error }, "catalog detail failed");
         callback(rpcError(status.INTERNAL, "Internal server error"));
       }
     },
   };
-
-  server.addService(CatalogServiceService, handlers);
   const health: HealthServiceServer = {
-    ping(call, callback) {
-      callback(null, {
-        message: `pong:${call.request.message}`,
-        service: "catalog",
-        timestamp: new Date().toISOString(),
-      });
+    async ping({ request }, callback) {
+      try {
+        await checkReady();
+        callback(null, {
+          message: `pong:${request.message}`,
+          service: "catalog",
+          timestamp: new Date().toISOString(),
+        });
+      } catch {
+        callback(rpcError(status.UNAVAILABLE, "Catalog database is not ready"));
+      }
     },
   };
+
+  server.addService(CatalogServiceService, handlers);
   server.addService(HealthServiceService, health);
+  registerAdminRpc(server, service.authoring, jwt, logger);
   return server;
+}
+
+export function bindServer(server: Server, address: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    server.bindAsync(address, ServerCredentials.createInsecure(), (error, port) => {
+      if (error) reject(error);
+      else resolve(port);
+    });
+  });
 }

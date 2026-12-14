@@ -166,3 +166,12 @@ model CatalogOutbox {
   @@map("catalog_outbox")
   @@schema("catalog")
 }
+
+model CatalogGeneration {
+  id      Int    @id
+  epoch   String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  version BigInt @default(0)
+
+  @@map("catalog_generation")
+  @@schema("catalog")
+}

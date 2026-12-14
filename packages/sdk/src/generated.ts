@@ -50,7 +50,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Readiness including the identity gRPC dependency. */
+        /** @description Readiness including identity and the configured catalog gRPC dependency. */
         get: {
             parameters: {
                 query?: never;
@@ -71,6 +71,7 @@ export interface paths {
                             status: "ok";
                             dependencies: {
                                 identity: string;
+                                catalog?: string;
                             };
                         };
                     };

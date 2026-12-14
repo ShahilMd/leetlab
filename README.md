@@ -132,8 +132,11 @@ Set `CATALOG_VALIDATION_GRPC_URL` when the Slice 3 execution service implements
 `ReferenceValidationService`. Until that endpoint is available, publish returns `503`.
 The catalog integration test uses a test validator to cover both passing and failing results.
 
-JetStream delivers catalog changes to the Redis invalidation consumer. When Redis is
+Catalog writes advance a database-backed cache version in the same transaction as the public
+change. Reads after a commit use that version even while JetStream delivery is pending.
+JetStream also delivers change events to the Redis invalidation consumer. When Redis is
 unavailable, reads fall back to Postgres. Public cache entries expire after 30 seconds.
+Gateway readiness checks the catalog database when the catalog client is configured.
 The catalog emits `catalog.event.publish` and `catalog.cache.invalidate` spans when
 `OTEL_ENABLED=true` and an OTLP endpoint is configured.
 

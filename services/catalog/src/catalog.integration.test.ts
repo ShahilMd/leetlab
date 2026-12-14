@@ -6,6 +6,8 @@ import { Metadata, Server, ServerCredentials, status } from "@grpc/grpc-js";
 import { signAccessToken } from "@leetlab/auth";
 import { loadDotenv } from "@leetlab/config";
 import {
+  problemIdSchema,
+  problemSummarySchema,
   type ReferenceValidationServiceServer,
   ReferenceValidationServiceService,
   type ValidateReferenceSolutionsRequest,
@@ -16,19 +18,21 @@ import { NodeSDK } from "@opentelemetry/sdk-node";
 import { Redis } from "ioredis";
 import { connect } from "nats";
 import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { buildApp } from "../../../apps/gateway/src/app";
 import { createCatalogAdminClient } from "../../../apps/gateway/src/catalog-admin-client";
 import { createCatalogClient } from "../../../apps/gateway/src/catalog-client";
 import { createIdentityClient } from "../../../apps/gateway/src/identity-client";
 import { PrismaClient } from "../node_modules/.prisma/catalog-client/index.js";
-import { registerAdminRpc } from "./admin-rpc";
-import { createCatalogAuthoring } from "./authoring";
 import { createBlobStore } from "./blob-store";
 import { createCatalogCache, invalidateCatalogCache } from "./cache";
 import { startCatalogEvents } from "./catalog-events";
 import { createReferenceValidator } from "./reference-validator";
-import { createCatalogRepository } from "./repository";
+import { createAuthoringRepository } from "./repository/authoring";
+import { createCatalogOutbox } from "./repository/outbox";
+import { createCatalogRepository, readCatalogVersion } from "./repository/prisma";
 import { createCatalogServer } from "./server";
+import { CatalogService, createCatalogAuthoring } from "./service";
 
 loadDotenv();
 
@@ -88,7 +92,7 @@ describe("catalog authoring over HTTP and gRPC", () => {
       const nats = await connect({ servers: process.env.NATS_URL ?? "nats://localhost:4222" });
       cleanup.push(() => nats.drain());
       const closeEvents = await startCatalogEvents(
-        db,
+        createCatalogOutbox(db),
         nats,
         () => invalidateCatalogCache(redis),
         logger,
@@ -122,11 +126,25 @@ describe("catalog authoring over HTTP and gRPC", () => {
       const validator = createReferenceValidator(await bind(validationServer));
       cleanup.push(() => validator.close());
 
-      const authoring = createCatalogAuthoring(db, createBlobStore(storage, bucket), validator);
-      const repository = createCatalogCache(redis, createCatalogRepository(db));
-      const catalogServer = createCatalogServer(repository, logger);
+      const authoring = createCatalogAuthoring(
+        createAuthoringRepository(db),
+        createBlobStore(storage, bucket),
+        validator,
+      );
+      const repository = createCatalogCache(redis, createCatalogRepository(db), () =>
+        readCatalogVersion(db),
+      );
+      let ready = true;
+      const catalogServer = createCatalogServer({
+        service: new CatalogService(repository, authoring),
+        logger,
+        jwt: jwt,
+        checkReady: () => {
+          if (!ready) return Promise.reject(new Error("test database outage"));
+          return readCatalogVersion(db);
+        },
+      });
       cleanup.push(() => catalogServer.forceShutdown());
-      registerAdminRpc(catalogServer, authoring, jwt, logger);
       const address = await bind(catalogServer);
       const catalogAdmin = createCatalogAdminClient(address);
       const catalog = createCatalogClient(address);
@@ -137,7 +155,14 @@ describe("catalog authoring over HTTP and gRPC", () => {
         identity.close();
       });
       const app = buildApp({
-        identity,
+        identity: {
+          ...identity,
+          ping: async (message) => ({
+            message,
+            service: "identity",
+            timestamp: new Date().toISOString(),
+          }),
+        },
         catalog,
         catalogAdmin,
         config: {
@@ -152,6 +177,14 @@ describe("catalog authoring over HTTP and gRPC", () => {
         },
       });
       cleanup.push(() => app.close());
+      const gatewayUrl = await app.listen({ host: "127.0.0.1", port: 0 });
+      const readiness = await fetch(`${gatewayUrl}/health/ready`);
+      expect(readiness.status).toBe(200);
+      expect(await readiness.json()).toMatchObject({ dependencies: { catalog: "catalog" } });
+      ready = false;
+      expect((await fetch(`${gatewayUrl}/health/ready`)).status).toBe(503);
+      expect((await fetch(`${gatewayUrl}/health/live`)).status).toBe(200);
+      ready = true;
 
       const actor = randomUUID();
       const { token: adminToken } = await signAccessToken(
@@ -179,19 +212,24 @@ describe("catalog authoring over HTTP and gRPC", () => {
         examples: [],
         templates: [],
       };
-      const mutate = (
+      const mutate = async (
         method: "POST" | "PUT" | "DELETE",
         url: string,
         payload: object,
         token = adminToken,
-      ) =>
-        app.inject({
+      ) => {
+        const response = await fetch(`${gatewayUrl}${url}`, {
           method,
-          url,
-          payload,
-          headers: { "x-csrf-token": csrf },
-          cookies: { ll_at: token, ll_csrf: csrf },
+          body: JSON.stringify(payload),
+          headers: {
+            "content-type": "application/json",
+            "x-csrf-token": csrf,
+            cookie: `ll_at=${token}; ll_csrf=${csrf}`,
+          },
         });
+        const body = await response.text();
+        return { statusCode: response.status, body, json: () => JSON.parse(body) };
+      };
 
       expect((await mutate("POST", base, content, userToken)).statusCode).toBe(403);
       expect(
@@ -216,8 +254,15 @@ describe("catalog authoring over HTTP and gRPC", () => {
       const created = await mutate("POST", base, content);
       expect(created.statusCode, created.body).toBe(201);
       const { id } = created.json().data as { id: string };
+      const draftRead = await fetch(`${gatewayUrl}${base}/${id}`, {
+        headers: { cookie: `ll_at=${adminToken}` },
+      });
+      expect(draftRead.status).toBe(200);
+      expect(await draftRead.json()).toMatchObject({
+        data: { id, revision: 1, publishedVersion: 0, testcaseCount: 0, solutionLanguages: [] },
+      });
       const detail = `/api/v1/problems/${id}`;
-      const list = `/api/v1/problems?tag=${key}`;
+      const list = `/api/v1/problems?tag=${key}&pattern=two-pointers&source=ORIGINAL&difficulty=EASY&q=pair`;
       expect((await app.inject(detail)).statusCode).toBe(404);
       expect((await app.inject(list)).json().data).toEqual([]);
 
@@ -276,13 +321,16 @@ describe("catalog authoring over HTTP and gRPC", () => {
       const first = await publish(3);
       expect(first.statusCode, first.body).toBe(200);
       expect(first.json().data).toEqual({ id, version: 1, revision: 4 });
+      const publishRetry = await publish(3);
+      expect(publishRetry.statusCode, publishRetry.body).toBe(200);
+      expect(publishRetry.json().data).toEqual({ id, version: 1, revision: 4 });
       await vi.waitFor(async () => {
         const result = await app.inject(list);
         expect(result.json().data).toMatchObject([{ id, title: "Pair Sum" }]);
       });
-      const publicDetail = await app.inject(detail);
-      expect(publicDetail.statusCode).toBe(200);
-      expect(publicDetail.body).not.toMatch(/PRIVATE|testcases|referenceSolutions|sha256/);
+      const publicDetail = await fetch(`${gatewayUrl}${detail}`);
+      expect(publicDetail.status).toBe(200);
+      expect(await publicDetail.text()).not.toMatch(/PRIVATE|testcases|referenceSolutions|sha256/);
 
       const changedContent = { ...content, title: "Revised Pair Sum" };
       expect(
@@ -315,6 +363,8 @@ describe("catalog authoring over HTTP and gRPC", () => {
       const second = await publish(6);
       expect(second.statusCode, second.body).toBe(200);
       expect(second.json().data).toEqual({ id, version: 2, revision: 7 });
+      // A successful publish must be visible even before the outbox is delivered.
+      expect((await app.inject(detail)).json().data.title).toBe("Final Pair Sum");
       await vi.waitFor(async () =>
         expect((await app.inject(detail)).json().data.title).toBe("Final Pair Sum"),
       );
@@ -329,8 +379,47 @@ describe("catalog authoring over HTTP and gRPC", () => {
       expect((await mutate("DELETE", `${base}/${id}`, { expectedRevision: 7 })).statusCode).toBe(
         200,
       );
-      await vi.waitFor(async () => expect((await app.inject(detail)).statusCode).toBe(404));
+      expect((await fetch(`${gatewayUrl}${detail}`)).status).toBe(404);
+      expect((await app.inject(list)).json().data).toEqual([]);
       expect(await db.catalogVersion.count({ where: { problemId: id } })).toBe(2);
+      const firstPageId = randomUUID();
+      const secondPageId = randomUUID();
+      const rows = await Promise.all(
+        [firstPageId, secondPageId, randomUUID()].map((problemId, index) =>
+          db.problem.create({
+            data: {
+              id: problemId,
+              slug: problemId,
+              source: "ORIGINAL",
+              sourceProblemId: problemId,
+              sourceUrl: "",
+              title: "Pagination sample",
+              statement: "Sample",
+              difficulty: "EASY",
+              tags: [key],
+              patternSlugs: ["two-pointers"],
+              status: index === 2 ? "DRAFT" : "PUBLISHED",
+            },
+          }),
+        ),
+      );
+      const pageUrl = `${gatewayUrl}/api/v1/problems?tag=${key}&q=pagination&limit=1`;
+      const pageSchema = z.object({
+        data: z.array(problemSummarySchema),
+        meta: z.object({ cursor: problemIdSchema.nullable() }),
+      });
+      const pageOne = pageSchema.parse(await (await fetch(pageUrl)).json());
+      const pageTwo = pageSchema.parse(
+        await (await fetch(`${pageUrl}&cursor=${pageOne.meta.cursor}`)).json(),
+      );
+      expect(pageOne.data).toHaveLength(1);
+      expect(pageTwo.data).toHaveLength(1);
+      expect([pageOne.data[0]?.id, pageTwo.data[0]?.id]).toEqual(
+        [firstPageId, secondPageId].sort(),
+      );
+      expect(pageTwo.meta.cursor).toBeNull();
+      expect((await fetch(`${gatewayUrl}/api/v1/problems/${rows[2]?.id}`)).status).toBe(404);
+      expect((await fetch(`${pageUrl}&cursor=invalid`)).status).toBe(400);
       const versions = await app.inject({
         url: `${base}/${id}/versions?limit=1`,
         cookies: { ll_at: adminToken },

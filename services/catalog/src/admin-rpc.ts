@@ -13,8 +13,8 @@ import {
 import { AppError, isAppError } from "@leetlab/errors";
 import type { Logger } from "@leetlab/observability";
 import { ZodError } from "zod";
-import type { CatalogAuthoring } from "./authoring";
 import { rpcError } from "./rpc-error";
+import type { CatalogAuthoring } from "./service";
 
 const domainStatuses = {
   INVALID_ARGUMENT: status.INVALID_ARGUMENT,
