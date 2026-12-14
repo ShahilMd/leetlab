@@ -130,8 +130,8 @@ projection, and change event in one Postgres transaction. Testcase and solution 
 use SHA-256 object keys in the private S3 bucket. Keep the production R2 bucket private
 and retain any blobs referenced by published versions.
 
-The Slice 3 execution service implements `ReferenceValidationService`. For a private
-Judge0 CE deployment, set `EXECUTION_ENABLED=true`, `JUDGE0_URL`, and
+The Slice 3 execution service implements `ReferenceValidationService`. For a configured
+judge, set `EXECUTION_ENABLED=true` and
 `CATALOG_VALIDATION_GRPC_URL`, and configure the same `EXECUTION_VALIDATION_SECRET`
 (minimum 32 characters) on catalog and execution. Execution reads the private artifacts
 using the configured S3 credentials and judges against the expected outputs stored there.
@@ -173,6 +173,13 @@ The worker is enabled when `EXECUTION_ENABLED=true` and both
 the same `EXECUTION_VALIDATION_SECRET` on all three services. Turning execution
 off leaves new jobs queued. After three failed judging deliveries, the worker
 records `JUDGE_ERROR` and sends the submission ID to the JetStream dead-letter stream.
+
+For a deployed CodeBox instance, set `JUDGE_PROVIDER=codebox`, `CODEBOX_URL`, and
+`CODEBOX_AUTH_TOKEN` in the execution service. Use the CodeBox origin URL without
+`/submissions`. The adapter uses the asynchronous batch API and sends the token in
+`X-Auth-Token`. Use an HTTPS endpoint or an HTTP endpoint forwarded to loopback
+over a secure tunnel. Run the live check with `CODEBOX_SMOKE_URL` set to that URL
+and `CODEBOX_AUTH_TOKEN` in the test process environment.
 
 The optional Judge0 CE profile pins version 1.13.1, binds the API to loopback,
 and caps Judge0 workers at four. Run it on a dedicated Judge0-compatible Linux

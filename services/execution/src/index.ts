@@ -3,7 +3,7 @@ import { loadDotenv } from "@leetlab/config";
 import { createLogger } from "@leetlab/observability";
 import { connect } from "nats";
 import { createArtifactStore } from "./adapters/artifact-store";
-import { createJudge0 } from "./adapters/judge0";
+import { createCodeBox, createJudge0 } from "./adapters/judge0";
 import { createExecutionClients } from "./clients";
 import { loadExecutionEnv } from "./env";
 import { bindServer, createExecutionServer } from "./server";
@@ -25,7 +25,10 @@ if (runtime.enabled) {
     credentials: { accessKeyId: env.S3_ACCESS_KEY, secretAccessKey: env.S3_SECRET_KEY },
   });
   const artifacts = createArtifactStore(s3, env.S3_BUCKET);
-  const judge = createJudge0(env.JUDGE0_URL);
+  const judge =
+    env.JUDGE_PROVIDER === "codebox"
+      ? createCodeBox(env.CODEBOX_URL ?? "", env.CODEBOX_AUTH_TOKEN ?? "")
+      : createJudge0(env.JUDGE0_URL ?? "");
   const service = new ExecutionService(artifacts, judge);
   let shutdownWorker: (() => Promise<void>) | undefined;
   if (env.EXECUTION_PRACTICE_GRPC_URL && env.EXECUTION_CATALOG_GRPC_URL) {
@@ -53,7 +56,7 @@ if (runtime.enabled) {
   }
   const server = createExecutionServer(service, env.EXECUTION_VALIDATION_SECRET, logger);
   const port = await bindServer(server, `${env.EXECUTION_GRPC_HOST}:${env.EXECUTION_GRPC_PORT}`);
-  logger.info({ port }, "execution gRPC listening");
+  logger.info({ port, judge: env.JUDGE_PROVIDER }, "execution gRPC listening");
   const shutdown = () =>
     server.tryShutdown(() => {
       void (async () => {

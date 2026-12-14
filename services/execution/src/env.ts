@@ -10,13 +10,26 @@ const enabled = base
     EXECUTION_PRACTICE_GRPC_URL: z.string().min(1).optional(),
     EXECUTION_CATALOG_GRPC_URL: z.string().min(1).optional(),
     NATS_URL: z.string().min(1).default("nats://localhost:4222"),
-    JUDGE0_URL: z.url({ protocol: /^https?$/ }),
+    JUDGE_PROVIDER: z.enum(["judge0", "codebox"]).default("judge0"),
+    JUDGE0_URL: z.url({ protocol: /^https?$/ }).optional(),
+    CODEBOX_URL: z.url({ protocol: /^https?$/ }).optional(),
+    CODEBOX_AUTH_TOKEN: z.string().trim().min(1).optional(),
     S3_ENDPOINT: z.url({ protocol: /^https?$/ }),
     S3_REGION: z.string().min(1),
     S3_BUCKET: z.string().min(1),
     S3_ACCESS_KEY: z.string().min(1),
     S3_SECRET_KEY: z.string().min(1),
     S3_FORCE_PATH_STYLE: booleanFromEnv(false),
+  })
+  .superRefine((env, ctx) => {
+    const required =
+      env.JUDGE_PROVIDER === "codebox"
+        ? { CODEBOX_URL: env.CODEBOX_URL, CODEBOX_AUTH_TOKEN: env.CODEBOX_AUTH_TOKEN }
+        : { JUDGE0_URL: env.JUDGE0_URL };
+    for (const [name, value] of Object.entries(required)) {
+      if (!value)
+        ctx.addIssue({ code: "custom", path: [name], message: "Required for the selected judge" });
+    }
   })
   .refine(
     (env) => Boolean(env.EXECUTION_CATALOG_GRPC_URL) === Boolean(env.EXECUTION_PRACTICE_GRPC_URL),
