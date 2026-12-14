@@ -478,6 +478,49 @@ importers:
         specifier: ^3.0.0
         version: 3.2.7(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0)(supports-color@10.2.2)(tsx@4.23.15)(yaml@2.9.1)
 
+  services/execution:
+    dependencies:
+      '@aws-sdk/client-s3':
+        specifier: ^3.1189.0
+        version: 3.1189.0
+      '@grpc/grpc-js':
+        specifier: ^1.14.0
+        version: 1.14.7
+      '@leetlab/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
+      '@leetlab/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@leetlab/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@leetlab/errors':
+        specifier: workspace:*
+        version: link:../../packages/errors
+      '@leetlab/observability':
+        specifier: workspace:*
+        version: link:../../packages/observability
+      zod:
+        specifier: ^4.0.0
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.5
+      tsup:
+        specifier: ^8.0.0
+        version: 8.5.1(jiti@2.7.0)(postcss@8.5.35)(supports-color@10.2.2)(tsx@4.23.15)(typescript@5.9.3)(yaml@2.9.1)
+      tsx:
+        specifier: ^4.0.0
+        version: 4.23.15
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0)(supports-color@10.2.2)(tsx@4.23.15)(yaml@2.9.1)
+
   services/identity:
     dependencies:
       '@grpc/grpc-js':
