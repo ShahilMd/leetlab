@@ -1,0 +1,170 @@
+# LeetLab
+
+Pattern-first DSA learning and practice. Recognize the pattern, apply it, keep the reasoning.
+
+This repository is being rebuilt from the legacy Express/Vite implementation into a strict
+TypeScript monorepo. Slice 0 laid the foundation; Slice 1 added the identity service, the public
+gateway, and the first frontend auth screens (FE0). Product behavior still lives in `backend/`
+for the remaining surfaces during the rebuild. Slice 2 adds the problem catalog and authoring API.
+
+## Layout
+
+```
+apps/
+  gateway/         Public HTTP edge (Fastify) -> gRPC to internal services
+  web/             Next.js 15 App Router (FE0: session + auth screens)
+services/
+  identity/        Identity gRPC service (register, verify, login, refresh, reset)
+  catalog/         Catalog gRPC service (public problem list and detail)
+packages/
+  auth/            JWT signing/verification, opaque tokens, CSRF + cookie policy
+  config/          Zod-validated environment loading
+  contracts/       Protobuf contracts, generated clients, NATS subjects
+  errors/          Shared error taxonomy mapped to HTTP/gRPC
+  observability/   Structured logging (pino) + telemetry bootstrap
+  sdk/             Typed browser client generated from the gateway OpenAPI spec
+infra/compose/     Local Postgres, Redis, NATS JetStream, MinIO (S3 stand-in)
+tests/integration/ Real-transport tests (gRPC, NATS, full auth flow)
+docs/              PRD and implementation plan
+backend/           Legacy Express API (frozen, not part of the build)
+frontend/          Legacy Vite app (frozen, not part of the build)
+```
+
+## Prerequisites
+
+- Node.js >= 22 (24 recommended)
+- pnpm 12
+- Docker + Compose
+- `protoc` (for contract generation)
+
+## Quickstart
+
+```bash
+cp .env.example .env
+pnpm install
+pnpm proto:gen
+pnpm infra:up          # Postgres, Redis, NATS, MinIO
+pnpm dev               # gateway :8080, web :3000, identity :50051, catalog :50052
+```
+
+MinIO is pinned to the last public Bitnami-built image (`bitnamilegacy/minio`) because the
+`minio/minio` repository was removed from Docker Hub. It exists **only as a local/CI S3 stand-in**;
+production uses Cloudflare R2. Swap `S3_ENDPOINT`, `S3_REGION`, and credentials to move between them.
+
+## Object storage
+
+The application targets the S3 API, not a specific vendor:
+
+| Environment | Backend | Notes |
+|---|---|---|
+| Local/CI | Pinned MinIO in Compose | Path-style addressing, dev credentials |
+| Production | Cloudflare R2 | Free tier: 10 GB-month, 1M writes, 10M reads, free egress |
+
+Blobs use immutable content-addressed keys (hash + size in Postgres), so the design does not depend on
+bucket versioning. Buckets are private; hidden testcases and reference solutions are never publicly
+readable. Add lifecycle rules to prune abandoned uploads before the free tier is exceeded.
+
+Verify the gateway:
+
+```bash
+curl http://localhost:8080/health/live
+curl http://localhost:8080/health/ready
+curl -X POST http://localhost:8080/api/v1/health/ping \
+  -H 'content-type: application/json' \
+  -d '{"message":"hello"}'
+```
+
+## Auth (Slice 1)
+
+The gateway owns `/api/v1` and proxies identity operations over gRPC. Sessions are cookie-based:
+
+| Cookie | Flags | Purpose |
+|---|---|---|
+| `ll_at` | httpOnly, SameSite=Lax (Secure in prod) | 15-minute access JWT |
+| `ll_rt` | httpOnly, SameSite=Lax (Secure in prod) | 30-day opaque refresh token, stored only as a SHA-256 hash |
+| `ll_csrf` | readable by JS | CSRF double-submit token, required as `x-csrf-token` on every state-changing call |
+
+- Refresh tokens rotate on every use; replaying a rotated token revokes the whole session family.
+- Login/register/reset are rate limited per IP (5/min, 3/min, 3/min by default).
+- `AUTH_EXPOSE_DEV_TOKENS=true` (local only) returns verification and reset tokens in the response
+  so the UI can complete the flow without an email provider.
+
+Frontend calls the gateway origin directly (`NEXT_PUBLIC_GATEWAY_URL`, default
+`http://localhost:8080`) with `credentials: "include"`; the gateway allows
+`GATEWAY_CORS_ORIGIN` (default `http://localhost:3000`) with credentials.
+
+## Public problem catalog (Slice 2)
+
+Export `CATALOG_DATABASE_URL` from your local configuration and run
+`pnpm --filter @leetlab/catalog-service db:deploy` before starting the catalog. The
+local Compose URL in `.env.example` uses the separate `catalog` schema in the
+development database. A dedicated production catalog database can use the same schema.
+
+- `GET /api/v1/problems` returns published problem summaries. It accepts `difficulty`,
+  `source`, `tag`, `pattern`, `q`, `cursor`, and `limit`. Pass the previous response's
+  `meta.cursor` with the same filters to fetch the next page.
+- `GET /api/v1/problems/:id` returns a published problem's statement, examples,
+  constraints, and language templates alongside its summary.
+
+### Catalog authoring
+
+Admin endpoints use the same access cookie and CSRF header as other gateway writes.
+The catalog also verifies the administrator's signed access token over gRPC.
+
+| Method and path under `/api/v1/admin/problems` | Operation |
+|---|---|
+| `POST /` | Create a draft |
+| `GET /:id` | Read draft content, revision, and artifact counts |
+| `GET /:id/versions` | Page through published version history |
+| `PUT /:id` | Replace draft content |
+| `POST /:id/testcases` | Replace testcase inputs and expected outputs |
+| `PUT /:id/reference-solutions` | Replace reference solutions by language |
+| `POST /:id/publish` | Validate and publish a version |
+| `DELETE /:id` | Remove the draft and public listing while retaining version history |
+
+For updates, send the latest `expectedRevision`. Refresh the draft after a `409`. Draft
+edits stay private until publish succeeds. Publishing writes a version snapshot, public
+projection, and change event in one Postgres transaction. Testcase and solution uploads
+use SHA-256 object keys in the private S3 bucket. Keep the production R2 bucket private
+and retain any blobs referenced by published versions.
+
+Set `CATALOG_VALIDATION_GRPC_URL` when the Slice 3 execution service implements
+`ReferenceValidationService`. Until that endpoint is available, publish returns `503`.
+The catalog integration test uses a test validator to cover both passing and failing results.
+
+JetStream delivers catalog changes to the Redis invalidation consumer. When Redis is
+unavailable, reads fall back to Postgres. Public cache entries expire after 30 seconds.
+The catalog emits `catalog.event.publish` and `catalog.cache.invalidate` spans when
+`OTEL_ENABLED=true` and an OTLP endpoint is configured.
+
+## Contract generation
+
+```bash
+pnpm proto:gen      # protobuf -> packages/contracts/src/generated
+pnpm openapi:gen    # gateway routes -> apps/gateway/openapi.json
+pnpm sdk:gen        # openapi.json -> packages/sdk/src/generated.ts
+```
+
+CI regenerates all three and fails if the committed output drifts from the source of truth.
+
+## Checks
+
+```bash
+pnpm lint
+pnpm typecheck        # packages, apps, and tests/
+pnpm test              # unit tests, no infrastructure required
+pnpm test:integration  # requires Postgres + NATS from `pnpm infra:up`
+pnpm build
+# On an isolated, migrated catalog database with the core stack running:
+# CATALOG_INTEGRATION_DATABASE_URL=... pnpm --filter @leetlab/catalog-service test:integration
+pnpm verify            # lint + typecheck + test + build
+```
+
+## Rules that hold
+
+- Internal service calls use **gRPC**, never HTTP/`fetch`.
+- Asynchronous work uses **NATS JetStream**, never fire-and-forget queues.
+- Every service validates its environment at boot and fails fast.
+- Errors cross boundaries in one shared shape.
+- No hidden testcase data or reference solutions ever reach a client.
+- `backend/` and `frontend/` are tagged `legacy-v1` and receive no new work.
