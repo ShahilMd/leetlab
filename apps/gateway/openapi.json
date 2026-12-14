@@ -53,7 +53,7 @@
         "tags": [
           "health"
         ],
-        "description": "Readiness including the identity gRPC dependency.",
+        "description": "Readiness including identity and the configured catalog gRPC dependency.",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -72,6 +72,9 @@
                       "type": "object",
                       "properties": {
                         "identity": {
+                          "type": "string"
+                        },
+                        "catalog": {
                           "type": "string"
                         }
                       },

@@ -1,40 +1,25 @@
 import { S3Client } from "@aws-sdk/client-s3";
-import { ServerCredentials } from "@grpc/grpc-js";
-import { authEnvSchema, baseEnvSchema, booleanFromEnv, loadDotenv, loadEnv } from "@leetlab/config";
+import { loadDotenv } from "@leetlab/config";
 import { createLogger } from "@leetlab/observability";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
 import { NodeSDK } from "@opentelemetry/sdk-node";
 import { Redis } from "ioredis";
 import { connect } from "nats";
-import { z } from "zod";
 import { PrismaClient } from "../node_modules/.prisma/catalog-client/index.js";
-import { registerAdminRpc } from "./admin-rpc";
-import { createCatalogAuthoring } from "./authoring";
 import { createBlobStore } from "./blob-store";
 import { createCatalogCache, invalidateCatalogCache } from "./cache";
 import { startCatalogEvents } from "./catalog-events";
+import { loadCatalogEnv } from "./env";
 import { createReferenceValidator } from "./reference-validator";
-import { createCatalogRepository } from "./repository";
-import { createCatalogServer } from "./server";
+import { createAuthoringRepository } from "./repository/authoring";
+import { createCatalogOutbox } from "./repository/outbox";
+import { createCatalogRepository, readCatalogVersion } from "./repository/prisma";
+import { bindServer, createCatalogServer } from "./server";
+import { CatalogService, createCatalogAuthoring } from "./service";
 
 loadDotenv();
 
-const env = loadEnv(
-  baseEnvSchema.merge(authEnvSchema).extend({
-    REDIS_URL: z.url().default("redis://localhost:6379"),
-    NATS_URL: z.url().default("nats://localhost:4222"),
-    S3_ENDPOINT: z.url(),
-    S3_REGION: z.string().min(1),
-    S3_ACCESS_KEY: z.string().min(1),
-    S3_SECRET_KEY: z.string().min(1),
-    S3_BUCKET: z.string().min(1),
-    S3_FORCE_PATH_STYLE: booleanFromEnv(false),
-    CATALOG_VALIDATION_GRPC_URL: z.string().min(1).optional(),
-    CATALOG_DATABASE_URL: z.url(),
-    CATALOG_GRPC_HOST: z.string().min(1).default("127.0.0.1"),
-    CATALOG_GRPC_PORT: z.coerce.number().int().min(1).max(65535).default(50052),
-  }),
-);
+const env = loadCatalogEnv();
 const logger = createLogger({ service: "catalog", level: env.LOG_LEVEL });
 const telemetry = env.OTEL_ENABLED
   ? new NodeSDK({ serviceName: "catalog", traceExporter: new OTLPTraceExporter() })
@@ -56,19 +41,24 @@ const storage = new S3Client({
   credentials: { accessKeyId: env.S3_ACCESS_KEY, secretAccessKey: env.S3_SECRET_KEY },
 });
 const validator = createReferenceValidator(env.CATALOG_VALIDATION_GRPC_URL);
-const authoring = createCatalogAuthoring(db, createBlobStore(storage, env.S3_BUCKET), validator);
-const repository = createCatalogCache(redis, createCatalogRepository(db));
-const server = createCatalogServer(repository, logger);
-registerAdminRpc(
-  server,
-  authoring,
-  {
+const authoring = createCatalogAuthoring(
+  createAuthoringRepository(db),
+  createBlobStore(storage, env.S3_BUCKET),
+  validator,
+);
+const repository = createCatalogCache(redis, createCatalogRepository(db), () =>
+  readCatalogVersion(db),
+);
+const server = createCatalogServer({
+  service: new CatalogService(repository, authoring),
+  logger,
+  jwt: {
     secret: env.AUTH_JWT_SECRET,
     issuer: env.AUTH_JWT_ISSUER,
     audience: env.AUTH_JWT_AUDIENCE,
   },
-  logger,
-);
+  checkReady: () => readCatalogVersion(db),
+});
 let closeEvents: (() => Promise<void>) | undefined;
 let nats: Awaited<ReturnType<typeof connect>> | undefined;
 const address = `${env.CATALOG_GRPC_HOST}:${env.CATALOG_GRPC_PORT}`;
@@ -80,13 +70,13 @@ try {
     name: "catalog-service",
     maxReconnectAttempts: -1,
   });
-  closeEvents = await startCatalogEvents(db, nats, () => invalidateCatalogCache(redis), logger);
-  await new Promise<void>((resolve, reject) =>
-    server.bindAsync(address, ServerCredentials.createInsecure(), (error) => {
-      if (error) reject(error);
-      else resolve();
-    }),
+  closeEvents = await startCatalogEvents(
+    createCatalogOutbox(db),
+    nats,
+    () => invalidateCatalogCache(redis),
+    logger,
   );
+  await bindServer(server, address);
   logger.info({ address }, "catalog listening");
 } catch (error) {
   logger.fatal({ err: error }, "catalog failed to start");

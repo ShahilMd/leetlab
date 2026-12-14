@@ -3,7 +3,7 @@ import type { Logger } from "@leetlab/observability";
 import { context, propagation, SpanStatusCode, trace } from "@opentelemetry/api";
 import { type ConsumerMessages, headers, type JetStreamClient, type NatsConnection } from "nats";
 import { z } from "zod";
-import type { PrismaClient } from "../node_modules/.prisma/catalog-client/index.js";
+import type { CatalogOutbox } from "./repository/outbox";
 
 const streamName = "CATALOG";
 const durableName = "catalog-public-cache-v1";
@@ -36,12 +36,8 @@ async function ensureConsumer(connection: NatsConnection) {
   }
 }
 
-async function publishPending(db: PrismaClient, js: JetStreamClient) {
-  const batch = await db.catalogOutbox.findMany({
-    where: { deliveredAt: null },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    take: 50,
-  });
+async function publishPending(outbox: CatalogOutbox, js: JetStreamClient) {
+  const batch = await outbox.pending();
   for (const row of batch) {
     await tracer.startActiveSpan("catalog.event.publish", async (span) => {
       span.setAttribute("messaging.destination.name", row.subject);
@@ -59,10 +55,7 @@ async function publishPending(db: PrismaClient, js: JetStreamClient) {
           }),
           { msgID: row.id, headers: carrier, timeout: 2_000 },
         );
-        await db.catalogOutbox.updateMany({
-          where: { id: row.id, deliveredAt: null },
-          data: { deliveredAt: new Date() },
-        });
+        await outbox.markDelivered(row.id);
       } catch (error) {
         span.setStatus({ code: SpanStatusCode.ERROR });
         throw error;
@@ -119,7 +112,7 @@ async function consumeInvalidations(
 }
 
 export async function startCatalogEvents(
-  db: PrismaClient,
+  outbox: CatalogOutbox,
   connection: NatsConnection,
   invalidate: () => Promise<void>,
   logger: Logger,
@@ -135,7 +128,7 @@ export async function startCatalogEvents(
   let pending: Promise<void> | undefined;
   const poll = () => {
     if (pending) return;
-    pending = publishPending(db, js)
+    pending = publishPending(outbox, js)
       .catch((error: unknown) => {
         logger.warn({ err: error }, "catalog outbox publish will retry");
       })

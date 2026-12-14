@@ -106,7 +106,7 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
     reply.header("x-request-id", request.id);
   });
 
-  app.register(healthRoutes, { identity: options.identity });
+  app.register(healthRoutes, { identity: options.identity, catalogPing: options.catalog?.ping });
   app.register(authRoutes, {
     prefix: "/api/v1/auth",
     identity: options.identity,

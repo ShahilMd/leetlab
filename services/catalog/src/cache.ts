@@ -5,7 +5,11 @@ import type { CatalogRepository } from "./repository";
 const generationKey = "leetlab:catalog:public:v1:generation";
 const ttlSeconds = 30;
 
-export function createCatalogCache(redis: Redis, repository: CatalogRepository): CatalogRepository {
+export function createCatalogCache(
+  redis: Redis,
+  repository: CatalogRepository,
+  readVersion: () => Promise<string>,
+): CatalogRepository {
   async function cacheKey(kind: string, input: unknown): Promise<string | undefined> {
     try {
       let generation = await redis.get(generationKey);
@@ -15,8 +19,9 @@ export function createCatalogCache(redis: Redis, repository: CatalogRepository):
         generation = created ? candidate : await redis.get(generationKey);
       }
       if (!generation) return undefined;
+      const version = await readVersion();
       const hash = createHash("sha256").update(JSON.stringify(input)).digest("hex");
-      return `leetlab:catalog:public:v1:${generation}:${kind}:${hash}`;
+      return `leetlab:catalog:public:v1:${generation}:${version}:${kind}:${hash}`;
     } catch {
       return undefined;
     }
@@ -33,8 +38,8 @@ export function createCatalogCache(redis: Redis, repository: CatalogRepository):
     }
     const value = await read();
     if (value !== null) {
-      // Use the generation read before querying Postgres. An invalidation that races
-      // this write makes the old generation unreachable to subsequent reads.
+      // A commit changes the database version before its event arrives. Later reads
+      // cannot reuse pre-commit entries even when JetStream delivery is delayed.
       await redis.set(key, JSON.stringify(value), "EX", ttlSeconds).catch(() => undefined);
     }
     return value;
