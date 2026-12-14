@@ -3,7 +3,7 @@ import { Server } from "@grpc/grpc-js";
 import { signAccessToken } from "@leetlab/auth";
 import { executionRequestedEventSchema, SUBJECTS } from "@leetlab/contracts";
 import { createLogger } from "@leetlab/observability";
-import { connect } from "nats";
+import { AckPolicy, connect } from "nats";
 import { describe, expect, it, vi } from "vitest";
 import { buildApp } from "../../../apps/gateway/src/app";
 import { createIdentityClient } from "../../../apps/gateway/src/identity-client";
@@ -182,6 +182,28 @@ describe.runIf(Boolean(database))("submission intake with Postgres and JetStream
       const catalogPort = await bindServer(catalogRpc, "127.0.0.1:0");
       const clients = createExecutionClients(url, `127.0.0.1:${catalogPort}`, secret);
       cleanup.push(() => clients.close());
+      // Claim on a separate connection and disconnect without acknowledging the job.
+      await manager.consumers.add("EXECUTION_REQUESTS", {
+        durable_name: "execution-worker-v1",
+        filter_subject: SUBJECTS.submissionRequested,
+        ack_policy: AckPolicy.Explicit,
+        ack_wait: 2_000_000_000,
+        max_ack_pending: 4,
+      });
+      const lostWorker = await connect({
+        servers: process.env.NATS_URL ?? "nats://localhost:4222",
+      });
+      try {
+        const consumer = await lostWorker
+          .jetstream()
+          .consumers.get("EXECUTION_REQUESTS", "execution-worker-v1");
+        const unacked = await consumer.next({ expires: 3000 });
+        expect(unacked?.json()).toEqual({ submissionId: id });
+        await expect(clients.claim(id, 1)).resolves.toMatchObject({ terminal: false, delivery: 1 });
+      } finally {
+        await lostWorker.close();
+      }
+
       const artifactReads: string[] = [];
       let failedAttempts = 0;
       const stopWorker = await startExecutionWorker(
@@ -222,6 +244,8 @@ describe.runIf(Boolean(database))("submission intake with Postgres and JetStream
         },
         { timeout: 10_000 },
       );
+      const recovered = await db.submission.findUnique({ where: { id } });
+      expect(recovered?.delivery).toBeGreaterThan(1);
       const completed = await fetch(`${gateway}/api/v1/submissions/${id}`, {
         headers: { cookie: `ll_at=${token}` },
       });
