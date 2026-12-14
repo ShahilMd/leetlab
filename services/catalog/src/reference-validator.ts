@@ -10,7 +10,7 @@ export interface ReferenceValidator {
   close(): void;
 }
 
-export function createReferenceValidator(url?: string): ReferenceValidator {
+export function createReferenceValidator(url?: string, secret?: string): ReferenceValidator {
   const client = url && new ReferenceValidationServiceClient(url, credentials.createInsecure());
   return {
     async validate(request) {
@@ -20,10 +20,12 @@ export function createReferenceValidator(url?: string): ReferenceValidator {
           message: "Reference validation requires an execution service",
         });
       }
+      const metadata = new Metadata();
+      if (secret) metadata.set("x-leetlab-execution-token", secret);
       return new Promise((resolve, reject) => {
         client.validateReferenceSolutions(
           request,
-          new Metadata(),
+          metadata,
           { deadline: Date.now() + 20_000 },
           (error, result) => {
             if (error) {

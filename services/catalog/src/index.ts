@@ -40,7 +40,10 @@ const storage = new S3Client({
   forcePathStyle: env.S3_FORCE_PATH_STYLE,
   credentials: { accessKeyId: env.S3_ACCESS_KEY, secretAccessKey: env.S3_SECRET_KEY },
 });
-const validator = createReferenceValidator(env.CATALOG_VALIDATION_GRPC_URL);
+const validator = createReferenceValidator(
+  env.CATALOG_VALIDATION_GRPC_URL,
+  env.EXECUTION_VALIDATION_SECRET,
+);
 const authoring = createCatalogAuthoring(
   createAuthoringRepository(db),
   createBlobStore(storage, env.S3_BUCKET),

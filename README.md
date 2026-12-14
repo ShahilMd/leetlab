@@ -128,9 +128,12 @@ projection, and change event in one Postgres transaction. Testcase and solution 
 use SHA-256 object keys in the private S3 bucket. Keep the production R2 bucket private
 and retain any blobs referenced by published versions.
 
-Set `CATALOG_VALIDATION_GRPC_URL` when the Slice 3 execution service implements
-`ReferenceValidationService`. Until that endpoint is available, publish returns `503`.
-The catalog integration test uses a test validator to cover both passing and failing results.
+The Slice 3 execution service implements `ReferenceValidationService`. For a private
+Judge0 CE deployment, set `EXECUTION_ENABLED=true`, `JUDGE0_URL`, and
+`CATALOG_VALIDATION_GRPC_URL`, and configure the same `EXECUTION_VALIDATION_SECRET`
+(minimum 32 characters) on catalog and execution. Execution reads the private artifacts
+using the configured S3 credentials and judges against the expected outputs stored there.
+With reference validation unavailable, publishing a valid draft returns `503`.
 
 Catalog writes advance a database-backed cache version in the same transaction as the public
 change. Reads after a commit use that version even while JetStream delivery is pending.

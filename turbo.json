@@ -25,7 +25,14 @@
     "dev": {
       "cache": false,
       "persistent": true,
-      "passThroughEnv": ["CATALOG_*", "S3_*", "AUTH_*", "OTEL_EXPORTER_OTLP_*"]
+      "passThroughEnv": [
+        "CATALOG_*",
+        "EXECUTION_*",
+        "JUDGE0_URL",
+        "S3_*",
+        "AUTH_*",
+        "OTEL_EXPORTER_OTLP_*"
+      ]
     }
   }
 }
