@@ -1,0 +1,80 @@
+import type {
+  ListProblemsResponse,
+  PublicProblem,
+  problemListQuerySchema,
+} from "@leetlab/contracts";
+import type { z } from "zod";
+import { Prisma, type PrismaClient } from "../node_modules/.prisma/catalog-client/index.js";
+
+type ListQuery = z.infer<typeof problemListQuerySchema>;
+
+export interface CatalogRepository {
+  list(query: ListQuery): Promise<ListProblemsResponse>;
+  getPublic(id: string): Promise<PublicProblem | null>;
+}
+
+const summarySelect = {
+  id: true,
+  slug: true,
+  title: true,
+  difficulty: true,
+  source: true,
+  sourceUrl: true,
+  tags: true,
+} satisfies Prisma.ProblemSelect;
+
+type Summary = Prisma.ProblemGetPayload<{ select: typeof summarySelect }>;
+
+export function createCatalogRepository(db: PrismaClient): CatalogRepository {
+  return {
+    async list(query) {
+      const conditions = [Prisma.sql`status = 'PUBLISHED'`];
+      if (query.cursor) conditions.push(Prisma.sql`id > ${query.cursor}::uuid`);
+      if (query.difficulty) {
+        conditions.push(Prisma.sql`difficulty = ${query.difficulty}::catalog."Difficulty"`);
+      }
+      if (query.source)
+        conditions.push(Prisma.sql`source = ${query.source}::catalog."ProblemSource"`);
+      if (query.tag) conditions.push(Prisma.sql`tags @> ARRAY[${query.tag}]::text[]`);
+      if (query.pattern) {
+        conditions.push(Prisma.sql`pattern_slugs @> ARRAY[${query.pattern}]::text[]`);
+      }
+      if (query.q) {
+        conditions.push(Prisma.sql`
+          to_tsvector('simple', title || ' ' || statement)
+            @@ plainto_tsquery('simple', ${query.q})`);
+      }
+      const problems = await db.$queryRaw<Summary[]>`
+        SELECT id, slug, title, difficulty, source, source_url AS "sourceUrl", tags
+        FROM catalog.problems
+        WHERE ${Prisma.join(conditions, " AND ")}
+        ORDER BY id
+        LIMIT ${query.limit + 1}
+      `;
+      const nextCursor = problems.length > query.limit ? problems[query.limit - 1]?.id : "";
+      return { problems: problems.slice(0, query.limit), nextCursor: nextCursor ?? "" };
+    },
+
+    async getPublic(id) {
+      const row = await db.problem.findFirst({
+        where: { id, status: "PUBLISHED" },
+        select: {
+          ...summarySelect,
+          statement: true,
+          constraints: true,
+          examples: {
+            orderBy: { ordinal: "asc" },
+            select: { input: true, output: true, explanation: true },
+          },
+          templates: {
+            orderBy: { language: "asc" },
+            select: { language: true, code: true },
+          },
+        },
+      });
+      if (!row) return null;
+      const { statement, constraints, examples, templates, ...summary } = row;
+      return { summary, statement, constraints, examples, templates };
+    },
+  };
+}
