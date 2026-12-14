@@ -191,6 +191,24 @@ docker compose -f infra/compose/docker-compose.execution.yml --profile judge up 
 JUDGE0_SMOKE_URL=http://127.0.0.1:2358 pnpm --filter @leetlab/execution-service test
 ```
 
+## Pattern catalog (Slice 4)
+
+Apply the catalog migration to enable the pattern library. Readers can browse
+`GET /api/v1/patterns`, read `GET /api/v1/patterns/:slug`, and follow the curator's
+practice order at `GET /api/v1/patterns/:slug/problems`. The library supports
+category and difficulty filters and cursor pagination.
+
+Admins create drafts at `POST /api/v1/admin/patterns`, preview at
+`GET /api/v1/admin/patterns/:id/preview`, edit at `PUT /api/v1/admin/patterns/:id`,
+and publish at `POST /api/v1/admin/patterns/:id/publish`. Edits and publishes
+require the current `expectedRevision`. Publishing records the actor, saves a
+version snapshot, and updates public reads and practice links together.
+
+Run `pnpm --filter @leetlab/catalog-service db:seed-patterns` to create eight
+starter drafts with recognition cues, examples, pitfalls, lessons, and Python
+references. Curators can link published problems and then publish the drafts.
+Rerunning the seed preserves curator edits.
+
 ## Contract generation
 
 ```bash
