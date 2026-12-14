@@ -1,0 +1,105 @@
+syntax = "proto3";
+
+package leetlab.identity.v1;
+
+// Identity owns credentials, sessions, and RBAC. The gateway never touches the
+// identity database; every call crosses this contract.
+service IdentityService {
+  rpc Register(RegisterRequest) returns (RegisterResponse);
+  rpc VerifyEmail(VerifyEmailRequest) returns (VerifyEmailResponse);
+  rpc Login(LoginRequest) returns (LoginResponse);
+  rpc Refresh(RefreshRequest) returns (RefreshResponse);
+  rpc Logout(LogoutRequest) returns (LogoutResponse);
+  rpc GetUser(GetUserRequest) returns (User);
+  rpc RequestPasswordReset(RequestPasswordResetRequest) returns (RequestPasswordResetResponse);
+  rpc ConfirmPasswordReset(ConfirmPasswordResetRequest) returns (ConfirmPasswordResetResponse);
+}
+
+message RegisterRequest {
+  string email = 1;
+  string name = 2;
+  string password = 3;
+}
+
+message RegisterResponse {
+  string user_id = 1;
+  bool verification_required = 2;
+  // Only populated when the identity service runs with AUTH_EXPOSE_DEV_TOKENS=true.
+  // Never set this in production.
+  string debug_verification_token = 3;
+}
+
+message VerifyEmailRequest {
+  string token = 1;
+}
+
+message VerifyEmailResponse {
+  string user_id = 1;
+}
+
+message LoginRequest {
+  string email = 1;
+  string password = 2;
+  string user_agent = 3;
+  string ip_hash = 4;
+}
+
+message LoginResponse {
+  string user_id = 1;
+  string access_token = 2;
+  string refresh_token = 3;
+  string access_expires_at = 4;
+  string refresh_expires_at = 5;
+  User user = 6;
+}
+
+message RefreshRequest {
+  string refresh_token = 1;
+  string user_agent = 2;
+  string ip_hash = 3;
+}
+
+message RefreshResponse {
+  string user_id = 1;
+  string access_token = 2;
+  string refresh_token = 3;
+  string access_expires_at = 4;
+  string refresh_expires_at = 5;
+}
+
+message LogoutRequest {
+  string refresh_token = 1;
+}
+
+message LogoutResponse {}
+
+message GetUserRequest {
+  string user_id = 1;
+}
+
+message User {
+  string id = 1;
+  string email = 2;
+  string name = 3;
+  string role = 4;
+  bool is_verified = 5;
+  string created_at = 6;
+}
+
+message RequestPasswordResetRequest {
+  string email = 1;
+}
+
+message RequestPasswordResetResponse {
+  bool accepted = 1;
+  // Only populated when the identity service runs with AUTH_EXPOSE_DEV_TOKENS=true.
+  // Never set this in production.
+  string debug_reset_token = 2;
+}
+
+message ConfirmPasswordResetRequest {
+  string token = 1;
+  string new_password = 2;
+}
+
+message ConfirmPasswordResetResponse {}
