@@ -36,6 +36,15 @@ const config: GatewayConfig = {
 };
 
 const app = buildApp({
+  patterns: {
+    list: unavailable,
+    detail: unavailable,
+    linked: unavailable,
+    create: unavailable,
+    preview: unavailable,
+    update: unavailable,
+    publish: unavailable,
+  },
   practice: { progress: unavailable, create: unavailable, get: unavailable, history: unavailable },
   identity,
   config,

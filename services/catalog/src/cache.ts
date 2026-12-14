@@ -5,11 +5,7 @@ import type { CatalogRepository } from "./repository";
 const generationKey = "leetlab:catalog:public:v1:generation";
 const ttlSeconds = 30;
 
-export function createCatalogCache(
-  redis: Redis,
-  repository: CatalogRepository,
-  readVersion: () => Promise<string>,
-): CatalogRepository {
+export function createCatalogReadCache(redis: Redis, readVersion: () => Promise<string>) {
   async function cacheKey(kind: string, input: unknown): Promise<string | undefined> {
     try {
       let generation = await redis.get(generationKey);
@@ -45,6 +41,15 @@ export function createCatalogCache(
     return value;
   }
 
+  return cached;
+}
+
+export function createCatalogCache(
+  redis: Redis,
+  repository: CatalogRepository,
+  readVersion: () => Promise<string>,
+): CatalogRepository {
+  const cached = createCatalogReadCache(redis, readVersion);
   return {
     list: (query) => cached("list", query, () => repository.list(query)),
     getPublic: (id) => cached("detail", id, () => repository.getPublic(id)),

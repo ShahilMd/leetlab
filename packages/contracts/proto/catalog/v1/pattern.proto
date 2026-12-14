@@ -1,0 +1,97 @@
+syntax = "proto3";
+
+package catalog.v1;
+
+import "catalog/v1/catalog.proto";
+
+service PatternService {
+  rpc ListPatterns(ListPatternsRequest) returns (PatternPage);
+  rpc GetPattern(PatternSlugRequest) returns (PatternDetail);
+  rpc ListLinkedProblems(ListLinkedProblemsRequest) returns (LinkedProblemPage);
+}
+
+service PatternAuthoringService {
+  rpc CreatePattern(CreatePatternRequest) returns (PatternDraft);
+  rpc PreviewPattern(PatternIdRequest) returns (PatternDraft);
+  rpc UpdatePattern(UpdatePatternRequest) returns (PatternDraft);
+  rpc PublishPattern(PatternRevision) returns (PatternDraft);
+}
+
+message ListPatternsRequest {
+  string category = 1;
+  string difficulty = 2;
+  string sort = 3;
+  string cursor = 4;
+  uint32 limit = 5;
+}
+message PatternSlugRequest { string slug = 1; }
+message PatternIdRequest { string id = 1; }
+message PatternSummary {
+  string id = 1;
+  string slug = 2;
+  string title = 3;
+  string category = 4;
+  string difficulty = 5;
+  uint32 version = 6;
+}
+message PatternPage {
+  repeated PatternSummary patterns = 1;
+  string next_cursor = 2;
+}
+message PatternCue {
+  string text = 1;
+  string example = 2;
+}
+message PatternLesson {
+  string slug = 1;
+  string title = 2;
+  string markdown = 3;
+}
+message PatternContent {
+  string title = 1;
+  string category = 2;
+  string difficulty = 3;
+  string definition = 4;
+  string complexity = 5;
+  repeated PatternCue cues = 6;
+  repeated string anti_signals = 7;
+  repeated string pitfalls = 8;
+  repeated PatternLesson lessons = 9;
+  repeated ProblemTemplate reference_code = 10;
+}
+message PatternDetail {
+  PatternSummary summary = 1;
+  PatternContent content = 2;
+}
+message ListLinkedProblemsRequest {
+  string slug = 1;
+  string difficulty = 2;
+  string cursor = 3;
+  uint32 limit = 4;
+}
+message LinkedProblemPage {
+  repeated ProblemSummary problems = 1;
+  string next_cursor = 2;
+}
+message PatternRevision {
+  string id = 1;
+  uint32 expected_revision = 2;
+}
+message CreatePatternRequest {
+  string slug = 1;
+  PatternContent content = 2;
+  repeated string problem_ids = 3;
+}
+message UpdatePatternRequest {
+  PatternRevision draft = 1;
+  PatternContent content = 2;
+  repeated string problem_ids = 3;
+}
+message PatternDraft {
+  string id = 1;
+  string slug = 2;
+  uint32 revision = 3;
+  uint32 published_version = 4;
+  PatternContent content = 5;
+  repeated string problem_ids = 6;
+}

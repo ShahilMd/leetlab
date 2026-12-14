@@ -7,7 +7,7 @@ import { createCatalogClient } from "./catalog-client";
 import type { GatewayConfig } from "./config";
 import { loadGatewayEnv } from "./env";
 import { createIdentityClient } from "./identity-client";
-
+import { createPatternClient } from "./pattern-client";
 import { createPracticeClient } from "./practice-client";
 
 loadDotenv();
@@ -39,7 +39,9 @@ const identity = createIdentityClient(env.IDENTITY_GRPC_URL);
 const catalog = createCatalogClient(env.CATALOG_GRPC_URL);
 const catalogAdmin = createCatalogAdminClient(env.CATALOG_GRPC_URL);
 const practice = env.PRACTICE_GRPC_URL ? createPracticeClient(env.PRACTICE_GRPC_URL) : undefined;
+const patterns = createPatternClient(env.CATALOG_GRPC_URL);
 const app = buildApp({
+  patterns,
   practice,
   catalogAdmin,
   catalog,
@@ -52,6 +54,7 @@ async function shutdown(signal: string): Promise<void> {
   logger.info({ signal }, "shutting down");
   await app.close();
   identity.close();
+  patterns.close();
   catalog.close();
   catalogAdmin.close();
   practice?.close();

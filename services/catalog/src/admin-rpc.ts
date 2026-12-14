@@ -28,13 +28,8 @@ const domainStatuses = {
   INTERNAL: status.INTERNAL,
 };
 
-export function registerAdminRpc(
-  server: Server,
-  authoring: CatalogAuthoring,
-  jwt: AccessTokenConfig,
-  logger: Logger,
-): void {
-  async function authorized<T>(
+export function createCatalogAdminAuthorization(jwt: AccessTokenConfig, logger: Logger) {
+  return async function authorized<T>(
     metadata: Metadata,
     callback: sendUnaryData<T>,
     action: (actor: string) => Promise<T>,
@@ -63,7 +58,16 @@ export function registerAdminRpc(
         callback(rpcError(status.INTERNAL, "Internal server error"));
       }
     }
-  }
+  };
+}
+
+export function registerAdminRpc(
+  server: Server,
+  authoring: CatalogAuthoring,
+  jwt: AccessTokenConfig,
+  logger: Logger,
+): void {
+  const authorized = createCatalogAdminAuthorization(jwt, logger);
 
   const handlers: CatalogAdminServiceServer = {
     getDraft: ({ request, metadata }, done) =>
