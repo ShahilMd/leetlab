@@ -41,6 +41,7 @@ enum TestCaseVisibility {
 }
 
 model Problem {
+  linkedPatterns     PatternProblem[]
   id                 String              @id @default(uuid()) @db.Uuid
   slug               String              @unique
   title              String
@@ -173,5 +174,55 @@ model CatalogGeneration {
   version BigInt @default(0)
 
   @@map("catalog_generation")
+  @@schema("catalog")
+}
+
+model Pattern {
+  id                String           @id @default(uuid()) @db.Uuid
+  slug              String           @unique
+  revision          Int              @default(1)
+  version           Int              @default(0)
+  publishedRevision Int              @default(0)
+  draft             Json
+  draftProblemIds   String[]         @db.Uuid
+  title             String?
+  category          String?
+  difficulty        Difficulty?
+  published         Json?
+  versions          PatternVersion[]
+  problems          PatternProblem[]
+
+  @@index([category, difficulty, slug])
+  @@index([difficulty, slug])
+  @@map("patterns")
+  @@schema("catalog")
+}
+
+model PatternVersion {
+  patternId     String   @db.Uuid
+  version       Int
+  draftRevision Int
+  snapshot      Json
+  problemIds    String[] @db.Uuid
+  publishedBy   String   @db.Uuid
+  publishedAt   DateTime @default(now())
+  pattern       Pattern  @relation(fields: [patternId], references: [id])
+
+  @@id([patternId, version])
+  @@map("pattern_versions")
+  @@schema("catalog")
+}
+
+model PatternProblem {
+  patternId String  @db.Uuid
+  problemId String  @db.Uuid
+  position  Int
+  pattern   Pattern @relation(fields: [patternId], references: [id], onDelete: Cascade)
+  problem   Problem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+
+  @@id([patternId, problemId])
+  @@unique([patternId, position])
+  @@index([problemId])
+  @@map("pattern_problems")
   @@schema("catalog")
 }

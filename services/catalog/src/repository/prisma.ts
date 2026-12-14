@@ -25,7 +25,15 @@ export function createCatalogRepository(db: PrismaClient): CatalogRepository {
         conditions.push(Prisma.sql`source = ${query.source}::catalog."ProblemSource"`);
       if (query.tag) conditions.push(Prisma.sql`tags @> ARRAY[${query.tag}]::text[]`);
       if (query.pattern) {
-        conditions.push(Prisma.sql`pattern_slugs @> ARRAY[${query.pattern}]::text[]`);
+        conditions.push(Prisma.sql`(EXISTS (
+            SELECT 1 FROM catalog.patterns p
+            JOIN catalog.pattern_problems pp ON pp."patternId" = p.id
+            WHERE p.slug = ${query.pattern} AND p.version > 0 AND pp."problemId" = problems.id
+          ) OR (
+            pattern_slugs @> ARRAY[${query.pattern}]::text[] AND NOT EXISTS (
+              SELECT 1 FROM catalog.patterns p WHERE p.slug = ${query.pattern} AND p.version > 0
+            )
+          ))`);
       }
       if (query.q) {
         conditions.push(Prisma.sql`

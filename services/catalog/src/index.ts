@@ -7,14 +7,16 @@ import { Redis } from "ioredis";
 import { connect } from "nats";
 import { PrismaClient } from "../node_modules/.prisma/catalog-client/index.js";
 import { createBlobStore } from "./blob-store";
-import { createCatalogCache, invalidateCatalogCache } from "./cache";
+import { createCatalogCache, createCatalogReadCache, invalidateCatalogCache } from "./cache";
 import { startCatalogEvents } from "./catalog-events";
 import { loadCatalogEnv } from "./env";
 import { registerCatalogExecution } from "./execution-rpc";
+import { registerPatternRpc } from "./pattern-rpc";
 import { createReferenceValidator } from "./reference-validator";
 import { createAuthoringRepository } from "./repository/authoring";
 import { createCatalogExecutionRepository } from "./repository/execution";
 import { createCatalogOutbox } from "./repository/outbox";
+import { createPatternRepository } from "./repository/patterns";
 import { createCatalogRepository, readCatalogVersion } from "./repository/prisma";
 import { bindServer, createCatalogServer } from "./server";
 import { CatalogService, createCatalogAuthoring } from "./service";
@@ -54,16 +56,24 @@ const authoring = createCatalogAuthoring(
 const repository = createCatalogCache(redis, createCatalogRepository(db), () =>
   readCatalogVersion(db),
 );
+const jwt = {
+  secret: env.AUTH_JWT_SECRET,
+  issuer: env.AUTH_JWT_ISSUER,
+  audience: env.AUTH_JWT_AUDIENCE,
+};
 const server = createCatalogServer({
   service: new CatalogService(repository, authoring),
   logger,
-  jwt: {
-    secret: env.AUTH_JWT_SECRET,
-    issuer: env.AUTH_JWT_ISSUER,
-    audience: env.AUTH_JWT_AUDIENCE,
-  },
+  jwt,
   checkReady: () => readCatalogVersion(db),
 });
+registerPatternRpc(
+  server,
+  createPatternRepository(db),
+  createCatalogReadCache(redis, () => readCatalogVersion(db)),
+  jwt,
+  logger,
+);
 if (env.EXECUTION_VALIDATION_SECRET) {
   registerCatalogExecution(
     server,

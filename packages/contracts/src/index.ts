@@ -26,6 +26,23 @@ export {
   type TestcaseBundle,
 } from "./generated/catalog/v1/catalog";
 export {
+  type CreatePatternRequest,
+  type LinkedProblemPage,
+  type ListLinkedProblemsRequest,
+  type ListPatternsRequest,
+  PatternAuthoringServiceClient,
+  type PatternAuthoringServiceServer,
+  PatternAuthoringServiceService,
+  type PatternDetail,
+  type PatternDraft,
+  type PatternPage,
+  type PatternRevision,
+  PatternServiceClient,
+  type PatternServiceServer,
+  PatternServiceService,
+  type UpdatePatternRequest,
+} from "./generated/catalog/v1/pattern";
+export {
   HealthServiceClient,
   type HealthServiceServer,
   HealthServiceService,
@@ -75,4 +92,6 @@ export {
   SubmissionServiceService,
   type SubmissionView,
 } from "./generated/practice/v1/submission";
+
+export * from "./patterns";
 export * from "./submission";

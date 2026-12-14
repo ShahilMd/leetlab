@@ -15,6 +15,7 @@ import type { CatalogAdminClient } from "./catalog-admin-client";
 import type { CatalogClient } from "./catalog-client";
 import { DEFAULT_RATE_LIMITS, type GatewayConfig, type RateLimits } from "./config";
 import type { IdentityClient } from "./identity-client";
+import type { PatternClient } from "./pattern-client";
 import { registerAuth } from "./plugins/auth";
 import { registerCsrf } from "./plugins/csrf";
 import { registerErrorHandling } from "./plugins/errors";
@@ -23,10 +24,12 @@ import { adminRoutes } from "./routes/admin";
 import { authRoutes } from "./routes/auth";
 import { catalogAdminRoutes } from "./routes/catalog-admin";
 import { healthRoutes } from "./routes/health";
+import { patternRoutes } from "./routes/patterns";
 import { problemRoutes } from "./routes/problems";
 import { submissionRoutes } from "./routes/submissions";
 
 export interface BuildAppOptions {
+  patterns?: PatternClient;
   practice?: PracticeClient;
   catalog?: CatalogClient;
   catalogAdmin?: CatalogAdminClient;
@@ -129,6 +132,13 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
     app.register(submissionRoutes, {
       prefix: "/api/v1",
       practice: options.practice,
+      cookieSecure: config.cookieSecure,
+    });
+  }
+  if (options.patterns) {
+    app.register(patternRoutes, {
+      prefix: "/api/v1",
+      patterns: options.patterns,
       cookieSecure: config.cookieSecure,
     });
   }

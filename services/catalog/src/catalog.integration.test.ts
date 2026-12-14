@@ -23,13 +23,16 @@ import { buildApp } from "../../../apps/gateway/src/app";
 import { createCatalogAdminClient } from "../../../apps/gateway/src/catalog-admin-client";
 import { createCatalogClient } from "../../../apps/gateway/src/catalog-client";
 import { createIdentityClient } from "../../../apps/gateway/src/identity-client";
+import { createPatternClient } from "../../../apps/gateway/src/pattern-client";
 import { PrismaClient } from "../node_modules/.prisma/catalog-client/index.js";
 import { createBlobStore } from "./blob-store";
-import { createCatalogCache, invalidateCatalogCache } from "./cache";
+import { createCatalogCache, createCatalogReadCache, invalidateCatalogCache } from "./cache";
 import { startCatalogEvents } from "./catalog-events";
+import { registerPatternRpc } from "./pattern-rpc";
 import { createReferenceValidator } from "./reference-validator";
 import { createAuthoringRepository } from "./repository/authoring";
 import { createCatalogOutbox } from "./repository/outbox";
+import { createPatternRepository } from "./repository/patterns";
 import { createCatalogRepository, readCatalogVersion } from "./repository/prisma";
 import { createCatalogServer } from "./server";
 import { CatalogService, createCatalogAuthoring } from "./service";
@@ -145,7 +148,16 @@ describe("catalog authoring over HTTP and gRPC", () => {
         },
       });
       cleanup.push(() => catalogServer.forceShutdown());
+      registerPatternRpc(
+        catalogServer,
+        createPatternRepository(db),
+        createCatalogReadCache(redis, () => readCatalogVersion(db)),
+        jwt,
+        logger,
+      );
       const address = await bind(catalogServer);
+      const patterns = createPatternClient(address);
+      cleanup.push(() => patterns.close());
       const catalogAdmin = createCatalogAdminClient(address);
       const catalog = createCatalogClient(address);
       const identity = createIdentityClient(address);
@@ -165,6 +177,7 @@ describe("catalog authoring over HTTP and gRPC", () => {
         },
         catalog,
         catalogAdmin,
+        patterns,
         config: {
           jwt,
           cookieSecure: false,
@@ -331,6 +344,123 @@ describe("catalog authoring over HTTP and gRPC", () => {
       const publicDetail = await fetch(`${gatewayUrl}${detail}`);
       expect(publicDetail.status).toBe(200);
       expect(await publicDetail.text()).not.toMatch(/PRIVATE|testcases|referenceSolutions|sha256/);
+
+      const slug = `two-pointer-${key}`;
+      const harder = await db.problem.create({
+        data: {
+          slug: `hard-${key}`,
+          title: "Hard pair sum",
+          source: "ORIGINAL",
+          sourceProblemId: `hard-${key}`,
+          sourceUrl: "",
+          statement: "Find multiple pairs.",
+          tags: [],
+          constraints: [],
+          difficulty: "HARD",
+          status: "PUBLISHED",
+        },
+      });
+      const problemIds = [harder.id, id];
+      const adminPatterns = "/api/v1/admin/patterns";
+      const publicPattern = `/api/v1/patterns/${slug}`;
+      const patternBody = {
+        title: "Two pointers",
+        category: "arrays",
+        difficulty: "EASY",
+        definition: "Move two positions based on a comparison.",
+        complexity: "O(n) time with sorted input.",
+        cues: [
+          { text: "Check whether the input is sorted.", example: "Find a pair in a sorted array." },
+        ],
+        antiSignals: ["Input order cannot change and the values are unsorted."],
+        pitfalls: ["Stop before using the same index twice."],
+        lessons: [
+          {
+            slug: "movement",
+            title: "Choose which end to move",
+            markdown: "Move the left index when the sum is too small.",
+          },
+        ],
+        referenceCode: [{ language: "python", code: "left, right = 0, len(values) - 1" }],
+      };
+      expect(
+        (await mutate("POST", adminPatterns, { slug, content: patternBody, problemIds }, userToken))
+          .statusCode,
+      ).toBe(403);
+      const pattern = await mutate("POST", adminPatterns, {
+        slug,
+        content: patternBody,
+        problemIds,
+      });
+      expect(pattern.statusCode, pattern.body).toBe(201);
+      const patternId = pattern.json().data.id;
+      expect((await app.inject(publicPattern)).statusCode).toBe(404);
+      expect(
+        (
+          await app.inject({
+            url: `${adminPatterns}/${patternId}/preview`,
+            cookies: { ll_at: adminToken },
+          })
+        ).json().data.content.title,
+      ).toBe(patternBody.title);
+      const patternPublish = (expectedRevision: number) =>
+        mutate("POST", `${adminPatterns}/${patternId}/publish`, { expectedRevision });
+      expect((await patternPublish(1)).statusCode).toBe(200);
+      expect((await app.inject(publicPattern)).json().data).toMatchObject({
+        summary: { slug, version: 1 },
+        content: patternBody,
+      });
+      expect(
+        (await app.inject(`${publicPattern}/problems?difficulty=EASY`)).json().data,
+      ).toMatchObject([{ id }]);
+      expect(
+        (await app.inject(`${publicPattern}/problems?difficulty=HARD`)).json().data,
+      ).toMatchObject([{ id: harder.id }]);
+      const firstLinked = (await app.inject(`${publicPattern}/problems?limit=1`)).json();
+      expect(firstLinked).toMatchObject({ data: [{ id: harder.id }], meta: { cursor: harder.id } });
+      const secondLinked = (
+        await app.inject(`${publicPattern}/problems?limit=1&cursor=${harder.id}`)
+      ).json();
+      expect(secondLinked).toMatchObject({ data: [{ id }], meta: { cursor: null } });
+      const filteredProblems = await app.inject(`/api/v1/problems?pattern=${slug}`);
+      expect(filteredProblems.statusCode, filteredProblems.body).toBe(200);
+      expect(filteredProblems.json().data).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id }),
+          expect.objectContaining({ id: harder.id }),
+        ]),
+      );
+      const patternList = await app.inject(
+        "/api/v1/patterns?category=arrays&difficulty=EASY&sort=-slug",
+      );
+      expect(patternList.json().data).toEqual(
+        expect.arrayContaining([expect.objectContaining({ slug })]),
+      );
+      expect(
+        (
+          await mutate("PUT", `${adminPatterns}/${patternId}`, {
+            expectedRevision: 1,
+            content: { ...patternBody, title: "Revised two pointers" },
+            problemIds,
+          })
+        ).statusCode,
+      ).toBe(200);
+      expect((await app.inject(publicPattern)).json().data.summary.title).toBe(patternBody.title);
+      expect((await patternPublish(1)).statusCode).toBe(409);
+      expect((await patternPublish(2)).statusCode).toBe(200);
+      expect((await app.inject(publicPattern)).json().data.summary).toMatchObject({
+        title: "Revised two pointers",
+        version: 2,
+      });
+      expect(
+        await db.patternVersion.findMany({
+          where: { patternId },
+          orderBy: { version: "asc" },
+        }),
+      ).toMatchObject([
+        { version: 1, publishedBy: actor },
+        { version: 2, publishedBy: actor },
+      ]);
 
       const changedContent = { ...content, title: "Revised Pair Sum" };
       expect(
