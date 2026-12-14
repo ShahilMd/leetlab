@@ -130,12 +130,15 @@ describe("identity service", () => {
   it("rejects a wrong password and an unknown email with the same error", async () => {
     const { email } = await createVerifiedUser(service);
 
-    const wrongPassword = service.login({ email, password: "WrongPassword123" });
-    const unknownEmail = service.login({ email: "nobody@example.com", password: PASSWORD });
-
-    await expect(wrongPassword).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(unknownEmail).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(wrongPassword).rejects.toHaveProperty("message", "Invalid email or password");
+    const expected = { code: "UNAUTHORIZED", message: "Invalid email or password" };
+    await Promise.all([
+      expect(service.login({ email, password: "WrongPassword123" })).rejects.toMatchObject(
+        expected,
+      ),
+      expect(
+        service.login({ email: "nobody@example.com", password: PASSWORD }),
+      ).rejects.toMatchObject(expected),
+    ]);
   });
 
   it("rejects an invalid verification token", async () => {
