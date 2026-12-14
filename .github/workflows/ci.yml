@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Lint, types, tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.18.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: arduino/setup-protoc@v3
+        with:
+          version: "36.2"
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify generated protobuf is current
+        run: |
+          pnpm proto:gen
+          git diff --exit-code -- packages/contracts/src/generated
+
+      - name: Verify OpenAPI spec and SDK types are current
+        run: |
+          pnpm openapi:gen
+          pnpm sdk:gen
+          git diff --exit-code -- apps/gateway/openapi.json packages/sdk/src/generated.ts
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+  infrastructure:
+    name: Compose smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Boot the core stack
+        run: docker compose -f infra/compose/docker-compose.core.yml up -d --wait
+
+      - name: Report container health
+        run: docker compose -f infra/compose/docker-compose.core.yml ps
+
+      - name: Tear down
+        if: always()
+        run: docker compose -f infra/compose/docker-compose.core.yml down -v
+
+  integration:
+    name: Platform integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.18.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Boot the core stack
+        run: docker compose -f infra/compose/docker-compose.core.yml up -d --wait
+
+      - name: Platform integration tests
+        run: pnpm test:integration
+
+      - name: Catalog integration tests
+        env:
+          CATALOG_DATABASE_URL: postgresql://leetlab:leetlab_dev@localhost:5432/leetlab?schema=catalog
+          CATALOG_INTEGRATION_DATABASE_URL: postgresql://leetlab:leetlab_dev@localhost:5432/leetlab?schema=catalog
+        run: |
+          pnpm --filter @leetlab/catalog-service db:deploy
+          pnpm --filter @leetlab/catalog-service test:integration
+
+      - name: Tear down
+        if: always()
+        run: docker compose -f infra/compose/docker-compose.core.yml down -v
