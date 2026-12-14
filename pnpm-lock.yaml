@@ -573,6 +573,55 @@ importers:
         specifier: ^3.0.0
         version: 3.2.7(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0)(supports-color@10.2.2)(tsx@4.23.15)(yaml@2.9.1)
 
+  services/practice:
+    dependencies:
+      '@grpc/grpc-js':
+        specifier: ^1.14.0
+        version: 1.14.7
+      '@leetlab/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
+      '@leetlab/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@leetlab/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@leetlab/errors':
+        specifier: workspace:*
+        version: link:../../packages/errors
+      '@leetlab/observability':
+        specifier: workspace:*
+        version: link:../../packages/observability
+      '@prisma/client':
+        specifier: 6.19.3
+        version: 6.19.3(prisma@6.19.3(typescript@5.9.3))(typescript@5.9.3)
+      nats:
+        specifier: ^2.29.0
+        version: 2.29.3
+      zod:
+        specifier: ^4.0.0
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.5
+      prisma:
+        specifier: 6.19.3
+        version: 6.19.3(typescript@5.9.3)
+      tsup:
+        specifier: ^8.0.0
+        version: 8.5.1(jiti@2.7.0)(postcss@8.5.35)(supports-color@10.2.2)(tsx@4.23.15)(typescript@5.9.3)(yaml@2.9.1)
+      tsx:
+        specifier: ^4.0.0
+        version: 4.23.15
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0)(supports-color@10.2.2)(tsx@4.23.15)(yaml@2.9.1)
+
 packages:
 
   '@alloc/quick-lru@5.3.0':

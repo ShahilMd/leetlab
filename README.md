@@ -16,6 +16,8 @@ apps/
 services/
   identity/        Identity gRPC service (register, verify, login, refresh, reset)
   catalog/         Catalog gRPC service (public problem list and detail)
+  practice/        Practice gRPC service (submission intake and history)
+  execution/       Execution gRPC service (reference validation)
 packages/
   auth/            JWT signing/verification, opaque tokens, CSRF + cookie policy
   config/          Zod-validated environment loading
@@ -142,6 +144,25 @@ unavailable, reads fall back to Postgres. Public cache entries expire after 30 s
 Gateway readiness checks the catalog database when the catalog client is configured.
 The catalog emits `catalog.event.publish` and `catalog.cache.invalidate` spans when
 `OTEL_ENABLED=true` and an OTLP endpoint is configured.
+
+## Submission intake (Slice 3)
+
+Practice owns its database and migrations. Local Compose can use
+`PRACTICE_DATABASE_URL` with the `practice` schema. Export the URL to apply
+`pnpm --filter @leetlab/practice-service db:deploy`, then set `PRACTICE_GRPC_URL`
+to enable the gateway routes.
+
+| Endpoint | Behavior |
+|---|---|
+| `POST /api/v1/submissions` | Queues a submit and requires an `Idempotency-Key` header |
+| `POST /api/v1/executions/run` | Queues a run with optional custom stdin and an optional idempotency key |
+| `GET /api/v1/submissions/:id` | Returns the caller's submission status |
+| `GET /api/v1/problems/:id/submissions` | Pages through the caller's history for that problem |
+
+Writes require authentication and CSRF. The intake caps each account at three queued
+or running jobs, ten runs per minute, and five submits per minute. Practice stores
+the source and custom stdin privately and publishes only the submission ID through its
+transactional outbox. Jobs remain queued while the execution consumer is under development.
 
 ## Contract generation
 

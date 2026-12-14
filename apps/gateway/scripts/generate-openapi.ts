@@ -36,6 +36,7 @@ const config: GatewayConfig = {
 };
 
 const app = buildApp({
+  practice: { create: unavailable, get: unavailable, history: unavailable },
   identity,
   config,
   catalogAdmin: {

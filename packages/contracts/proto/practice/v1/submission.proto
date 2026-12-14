@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+package practice.v1;
+
+service SubmissionService {
+  rpc CreateSubmission(CreateSubmissionRequest) returns (SubmissionView);
+  rpc GetSubmission(GetSubmissionRequest) returns (SubmissionView);
+  rpc ListProblemSubmissions(ListProblemSubmissionsRequest) returns (ListProblemSubmissionsResponse);
+}
+
+message CreateSubmissionRequest {
+  string problem_id = 1;
+  string language = 2;
+  string kind = 3;
+  string code = 4;
+  optional string stdin = 5;
+  string idempotency_key = 6;
+}
+
+message GetSubmissionRequest {
+  string id = 1;
+}
+
+message ListProblemSubmissionsRequest {
+  string problem_id = 1;
+  string cursor = 2;
+  uint32 limit = 3;
+}
+
+message ListProblemSubmissionsResponse {
+  repeated SubmissionView submissions = 1;
+  string next_cursor = 2;
+}
+
+// Never contains source code, custom stdin, or testcase material.
+message SubmissionView {
+  string id = 1;
+  string problem_id = 2;
+  string language = 3;
+  string kind = 4;
+  string status = 5;
+  string created_at = 6;
+  optional string verdict = 7;
+}

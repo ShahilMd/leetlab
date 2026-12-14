@@ -18,14 +18,16 @@ import type { IdentityClient } from "./identity-client";
 import { registerAuth } from "./plugins/auth";
 import { registerCsrf } from "./plugins/csrf";
 import { registerErrorHandling } from "./plugins/errors";
+import type { PracticeClient } from "./practice-client";
 import { adminRoutes } from "./routes/admin";
 import { authRoutes } from "./routes/auth";
 import { catalogAdminRoutes } from "./routes/catalog-admin";
 import { healthRoutes } from "./routes/health";
-
 import { problemRoutes } from "./routes/problems";
+import { submissionRoutes } from "./routes/submissions";
 
 export interface BuildAppOptions {
+  practice?: PracticeClient;
   catalog?: CatalogClient;
   catalogAdmin?: CatalogAdminClient;
   identity: IdentityClient;
@@ -120,6 +122,13 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
     app.register(catalogAdminRoutes, {
       prefix: "/api/v1/admin/problems",
       catalog: options.catalogAdmin,
+      cookieSecure: config.cookieSecure,
+    });
+  }
+  if (options.practice) {
+    app.register(submissionRoutes, {
+      prefix: "/api/v1",
+      practice: options.practice,
       cookieSecure: config.cookieSecure,
     });
   }

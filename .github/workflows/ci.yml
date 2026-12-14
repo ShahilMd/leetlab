@@ -107,6 +107,14 @@ jobs:
           pnpm --filter @leetlab/catalog-service db:deploy
           pnpm --filter @leetlab/catalog-service test:integration
 
+      - name: Practice integration tests
+        env:
+          PRACTICE_DATABASE_URL: postgresql://leetlab:leetlab_dev@localhost:5432/leetlab?schema=practice
+          PRACTICE_INTEGRATION_DATABASE_URL: postgresql://leetlab:leetlab_dev@localhost:5432/leetlab?schema=practice
+        run: |
+          pnpm --filter @leetlab/practice-service db:deploy
+          pnpm --filter @leetlab/practice-service test
+
       - name: Tear down
         if: always()
         run: docker compose -f infra/compose/docker-compose.core.yml down -v
