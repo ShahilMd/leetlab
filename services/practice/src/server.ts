@@ -45,6 +45,14 @@ export function createPracticeServer(service: PracticeService, jwt: AccessTokenC
       authenticated(metadata, done, (userId) =>
         service.createSubmission(userId, submissionRequestSchema.parse(request)),
       ),
+    recordPatternView: ({ request, metadata }, done) =>
+      authenticated(metadata, done, (userId) =>
+        service.recordPatternView(userId, problemIdSchema.parse(request.patternId)),
+      ),
+    getPatternLearning: ({ request, metadata }, done) =>
+      authenticated(metadata, done, (userId) =>
+        service.getPatternLearning(userId, problemIdSchema.parse(request.patternId)),
+      ),
     getProgress: ({ metadata }, done) =>
       authenticated(metadata, done, (userId) => service.getProgress(userId)),
     getSubmission: ({ request, metadata }, done) =>

@@ -209,6 +209,12 @@ starter drafts with recognition cues, examples, pitfalls, lessons, and Python
 references. Curators can link published problems and then publish the drafts.
 Rerunning the seed preserves curator edits.
 
+For learning progress, apply the Practice migration as well. Signed-in readers can
+record a view with `POST /api/v1/patterns/:slug/view` and read their state with
+`GET /api/v1/patterns/:slug/progress`. An accepted linked submission within seven
+days of a view completes one loop and marks the pattern mastered. Replays and
+additional accepted submissions preserve the original completion timestamp.
+
 ## Contract generation
 
 ```bash

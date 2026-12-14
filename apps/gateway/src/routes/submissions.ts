@@ -97,7 +97,12 @@ export const submissionRoutes: FastifyPluginAsyncZod<{
         security,
         response: {
           ...responses,
-          200: successEnvelope(z.object({ solvedCount: z.number().int().nonnegative() })),
+          200: successEnvelope(
+            z.object({
+              solvedCount: z.number().int().nonnegative(),
+              patternLoopsCompleted: z.number().int().nonnegative(),
+            }),
+          ),
         },
       },
     },

@@ -4,6 +4,8 @@ package practice.v1;
 
 service SubmissionService {
   rpc CreateSubmission(CreateSubmissionRequest) returns (SubmissionView);
+  rpc RecordPatternView(PatternLearningRequest) returns (PatternLearningState);
+  rpc GetPatternLearning(PatternLearningRequest) returns (PatternLearningState);
   rpc GetProgress(GetProgressRequest) returns (PracticeProgress);
   rpc GetSubmission(GetSubmissionRequest) returns (SubmissionView);
   rpc ListProblemSubmissions(ListProblemSubmissionsRequest) returns (ListProblemSubmissionsResponse);
@@ -21,6 +23,12 @@ message CreateSubmissionRequest {
 message GetProgressRequest {}
 message PracticeProgress {
   uint32 solved_count = 1;
+  uint32 pattern_loops_completed = 2;
+}
+message PatternLearningRequest { string pattern_id = 1; }
+message PatternLearningState {
+  string status = 1;
+  optional string completed_at = 2;
 }
 message GetSubmissionRequest {
   string id = 1;
@@ -79,4 +87,5 @@ message CompleteExecutionRequest {
   uint32 delivery = 2;
   string verdict = 3;
   repeated ExecutionTestResult results = 4;
+  repeated string pattern_ids = 5;
 }

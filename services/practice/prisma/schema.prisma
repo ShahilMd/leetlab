@@ -71,3 +71,16 @@ model SolvedProblem {
   @@map("solved_problems")
   @@schema("practice")
 }
+
+
+model PatternLearning {
+  userId      String    @db.Uuid
+  patternId   String    @db.Uuid
+  viewedAt    DateTime
+  completedAt DateTime?
+
+  @@id([userId, patternId])
+  @@index([userId, completedAt])
+  @@map("pattern_learning")
+  @@schema("practice")
+}

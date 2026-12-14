@@ -45,7 +45,14 @@ const app = buildApp({
     update: unavailable,
     publish: unavailable,
   },
-  practice: { progress: unavailable, create: unavailable, get: unavailable, history: unavailable },
+  practice: {
+    recordPatternView: unavailable,
+    getPatternLearning: unavailable,
+    progress: unavailable,
+    create: unavailable,
+    get: unavailable,
+    history: unavailable,
+  },
   identity,
   config,
   catalogAdmin: {

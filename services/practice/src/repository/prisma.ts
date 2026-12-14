@@ -4,6 +4,8 @@ import { z } from "zod";
 import type { Prisma, PrismaClient } from "../../node_modules/.prisma/practice-client/index.js";
 import type { ExecutionOutbox, SubmissionRepository } from "../repository";
 
+import { lockLearner, summarizeLearning } from "./pattern-learning";
+
 const summary = {
   id: true,
   problemId: true,
@@ -30,7 +32,7 @@ export function createSubmissionRepository(db: PrismaClient): SubmissionReposito
     async create(userId, input, requestHash) {
       return db.$transaction(async (tx) => {
         // Serialize admission per user across workers so retries and quotas see committed writes.
-        await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${userId}, 314159))`;
+        await lockLearner(tx, userId);
         const previous = await tx.submission.findUnique({
           where: { userId_idempotencyKey: { userId, idempotencyKey: input.idempotencyKey } },
           select: { ...summary, requestHash: true },
@@ -61,6 +63,28 @@ export function createSubmissionRepository(db: PrismaClient): SubmissionReposito
         });
         return toView(row);
       });
+    },
+
+    countPatternLoops: (userId) =>
+      db.patternLearning.count({ where: { userId, completedAt: { not: null } } }),
+    async recordPatternView(userId, patternId) {
+      return db.$transaction(async (tx) => {
+        await lockLearner(tx, userId);
+        const viewedAt = new Date();
+        const row = await tx.patternLearning.upsert({
+          where: { userId_patternId: { userId, patternId } },
+          create: { userId, patternId, viewedAt },
+          update: { viewedAt },
+        });
+        return summarizeLearning(row);
+      });
+    },
+    async getPatternLearning(userId, patternId) {
+      return summarizeLearning(
+        await db.patternLearning.findUnique({
+          where: { userId_patternId: { userId, patternId } },
+        }),
+      );
     },
 
     countSolved: (userId) => db.solvedProblem.count({ where: { userId } }),

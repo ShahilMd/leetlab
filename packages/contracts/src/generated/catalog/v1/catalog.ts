@@ -165,6 +165,7 @@ export interface TestcaseBundle {
   problemId: string;
   version: number;
   testcases: ExecutionTestcase[];
+  patternIds: string[];
 }
 
 export interface ListVersionsResponse {
@@ -2568,7 +2569,7 @@ export const ExecutionTestcase: MessageFns<ExecutionTestcase> = {
 };
 
 function createBaseTestcaseBundle(): TestcaseBundle {
-  return { problemId: "", version: 0, testcases: [] };
+  return { problemId: "", version: 0, testcases: [], patternIds: [] };
 }
 
 export const TestcaseBundle: MessageFns<TestcaseBundle> = {
@@ -2581,6 +2582,9 @@ export const TestcaseBundle: MessageFns<TestcaseBundle> = {
     }
     for (const v of message.testcases) {
       ExecutionTestcase.encode(v!, writer.uint32(26).fork()).join();
+    }
+    for (const v of message.patternIds) {
+      writer.uint32(34).string(v!);
     }
     return writer;
   },
@@ -2622,6 +2626,14 @@ export const TestcaseBundle: MessageFns<TestcaseBundle> = {
             message.testcases.push(ExecutionTestcase.decode(reader, reader.uint32()));
             continue;
           }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.patternIds.push(reader.string());
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -2645,6 +2657,11 @@ export const TestcaseBundle: MessageFns<TestcaseBundle> = {
       testcases: globalThis.Array.isArray(object?.testcases)
         ? object.testcases.map((e: any) => ExecutionTestcase.fromJSON(e))
         : [],
+      patternIds: globalThis.Array.isArray(object?.patternIds)
+        ? object.patternIds.map((e: any) => globalThis.String(e))
+        : globalThis.Array.isArray(object?.pattern_ids)
+        ? object.pattern_ids.map((e: any) => globalThis.String(e))
+        : [],
     };
   },
 
@@ -2659,6 +2676,9 @@ export const TestcaseBundle: MessageFns<TestcaseBundle> = {
     if (message.testcases?.length) {
       obj.testcases = message.testcases.map((e) => ExecutionTestcase.toJSON(e));
     }
+    if (message.patternIds?.length) {
+      obj.patternIds = message.patternIds;
+    }
     return obj;
   },
 
@@ -2670,6 +2690,7 @@ export const TestcaseBundle: MessageFns<TestcaseBundle> = {
     message.problemId = object.problemId ?? "";
     message.version = object.version ?? 0;
     message.testcases = object.testcases?.map((e) => ExecutionTestcase.fromPartial(e)) || [];
+    message.patternIds = object.patternIds?.map((e) => e) || [];
     return message;
   },
 };

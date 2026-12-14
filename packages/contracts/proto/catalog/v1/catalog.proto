@@ -168,6 +168,7 @@ message TestcaseBundle {
   string problem_id = 1;
   uint32 version = 2;
   repeated ExecutionTestcase testcases = 3;
+  repeated string pattern_ids = 4;
 }
 
 message ListVersionsResponse {

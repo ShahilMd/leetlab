@@ -2,6 +2,8 @@ import type { CompleteExecutionRequest, ExecutionJob } from "@leetlab/contracts"
 import { AppError } from "@leetlab/errors";
 import type { PrismaClient } from "../../node_modules/.prisma/practice-client/index.js";
 
+import { completePatternLoops, lockLearner } from "./pattern-learning";
+
 export function createExecutionRepository(db: PrismaClient) {
   return {
     async claim(id: string, delivery: number): Promise<ExecutionJob> {
@@ -45,6 +47,8 @@ export function createExecutionRepository(db: PrismaClient) {
         };
         if (row.status === "DONE" || row.status === "FAILED") return terminal;
 
+        const accepted = row.kind === "SUBMIT" && input.verdict === "ACCEPTED";
+        if (accepted && input.patternIds.length) await lockLearner(tx, row.userId);
         const failed = input.verdict === "JUDGE_ERROR" || input.verdict === "PROBLEM_UNAVAILABLE";
         const results = input.results.map(({ stdout, ...result }) =>
           row.kind === "RUN" && row.stdin !== null && stdout !== undefined
@@ -58,11 +62,12 @@ export function createExecutionRepository(db: PrismaClient) {
         if (applied.count === 0) {
           throw new AppError({ code: "CONFLICT", message: "Submission claim changed" });
         }
-        if (row.kind === "SUBMIT" && input.verdict === "ACCEPTED") {
+        if (accepted) {
           await tx.solvedProblem.createMany({
             data: [{ userId: row.userId, problemId: row.problemId }],
             skipDuplicates: true,
           });
+          await completePatternLoops(tx, row.userId, input.patternIds);
         }
         return terminal;
       });
