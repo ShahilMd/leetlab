@@ -1,0 +1,41 @@
+{
+  "name": "leetlab",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.18.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "turbo run dev --parallel",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck && tsc -p tests",
+    "test": "turbo run test",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "format": "biome format --write .",
+    "proto:gen": "pnpm --filter @leetlab/contracts codegen",
+    "openapi:gen": "pnpm --filter @leetlab/gateway openapi:gen",
+    "sdk:gen": "pnpm --filter @leetlab/sdk generate",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "infra:up": "docker compose -f infra/compose/docker-compose.core.yml up -d",
+    "infra:down": "docker compose -f infra/compose/docker-compose.core.yml down",
+    "infra:ps": "docker compose -f infra/compose/docker-compose.core.yml ps",
+    "infra:logs": "docker compose -f infra/compose/docker-compose.core.yml logs -f"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.0.0",
+    "@grpc/grpc-js": "^1.14.0",
+    "@leetlab/auth": "workspace:*",
+    "@leetlab/contracts": "workspace:*",
+    "@types/node": "^24.0.0",
+    "fastify": "^5.5.0",
+    "nats": "^2.0.0",
+    "tsx": "^4.0.0",
+    "turbo": "^2.0.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.0.0"
+  }
+}

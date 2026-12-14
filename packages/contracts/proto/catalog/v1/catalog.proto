@@ -1,0 +1,148 @@
+syntax = "proto3";
+
+package catalog.v1;
+
+service CatalogService {
+  rpc ListProblems(ListProblemsRequest) returns (ListProblemsResponse);
+  rpc GetProblemPublic(GetProblemPublicRequest) returns (PublicProblem);
+}
+
+// Empty filter values are omitted. A zero limit selects the default page size.
+message ListProblemsRequest {
+  string difficulty = 1;
+  string tag = 2;
+  string pattern = 3;
+  string source = 4;
+  string q = 5;
+  string cursor = 6;
+  uint32 limit = 7;
+}
+
+message ListProblemsResponse {
+  repeated ProblemSummary problems = 1;
+  string next_cursor = 2;
+}
+
+message GetProblemPublicRequest {
+  string id = 1;
+}
+
+message ProblemSummary {
+  string id = 1;
+  string slug = 2;
+  string title = 3;
+  string difficulty = 4;
+  string source = 5;
+  string source_url = 6;
+  repeated string tags = 7;
+}
+
+message ProblemExample {
+  string input = 1;
+  string output = 2;
+  string explanation = 3;
+}
+
+message ProblemTemplate {
+  string language = 1;
+  string code = 2;
+}
+
+message PublicProblem {
+  ProblemSummary summary = 1;
+  string statement = 2;
+  repeated string constraints = 3;
+  repeated ProblemExample examples = 4;
+  repeated ProblemTemplate templates = 5;
+}
+
+// Admin RPCs require a signed ADMIN access token in gRPC authorization metadata.
+service CatalogAdminService {
+  rpc GetDraft(GetProblemPublicRequest) returns (AdminDraft);
+  rpc ListVersions(ListVersionsRequest) returns (ListVersionsResponse);
+  rpc CreateDraft(CreateDraftRequest) returns (AdminDraft);
+  rpc UpdateDraft(UpdateDraftRequest) returns (AdminDraft);
+  rpc SetTestcases(SetTestcasesRequest) returns (AdminDraft);
+  rpc SetReferenceSolutions(SetReferenceSolutionsRequest) returns (AdminDraft);
+  rpc Publish(DraftRevision) returns (PublishedRevision);
+  rpc Delete(DraftRevision) returns (PublishedRevision);
+}
+
+message DraftContent {
+  string slug = 1;
+  string title = 2;
+  string source = 3;
+  string source_problem_id = 4;
+  string source_url = 5;
+  string difficulty = 6;
+  repeated string tags = 7;
+  repeated string pattern_slugs = 8;
+  string statement = 9;
+  repeated string constraints = 10;
+  repeated ProblemExample examples = 11;
+  repeated ProblemTemplate templates = 12;
+}
+
+message AdminDraft {
+  string id = 1;
+  uint32 revision = 2;
+  uint32 published_version = 3;
+  DraftContent content = 4;
+  uint32 testcase_count = 5;
+  repeated string solution_languages = 6;
+}
+
+message CreateDraftRequest {
+  DraftContent content = 1;
+}
+
+message UpdateDraftRequest {
+  DraftRevision draft = 1;
+  DraftContent content = 2;
+}
+
+message DraftRevision {
+  string id = 1;
+  uint32 expected_revision = 2;
+}
+
+message TestcaseInput {
+  string visibility = 1;
+  string input = 2;
+  string expected_output = 3;
+  uint32 weight = 4;
+}
+
+message SetTestcasesRequest {
+  DraftRevision draft = 1;
+  repeated TestcaseInput testcases = 2;
+}
+
+message SetReferenceSolutionsRequest {
+  DraftRevision draft = 1;
+  repeated ProblemTemplate solutions = 2;
+}
+
+message PublishedRevision {
+  string id = 1;
+  uint32 version = 2;
+  uint32 revision = 3;
+}
+
+message ListVersionsRequest {
+  string id = 1;
+  uint32 before_version = 2;
+  uint32 limit = 3;
+}
+
+message CatalogVersionSummary {
+  uint32 version = 1;
+  uint32 draft_revision = 2;
+  string published_by = 3;
+  string published_at = 4;
+}
+
+message ListVersionsResponse {
+  repeated CatalogVersionSummary versions = 1;
+  uint32 next_cursor = 2;
+}

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "ui": "tui",
+  "globalEnv": [
+    "NODE_ENV",
+    "LOG_LEVEL",
+    "OTEL_ENABLED",
+    "DATABASE_URL",
+    "REDIS_URL",
+    "NATS_URL",
+    "S3_ENDPOINT",
+    "S3_BUCKET"
+  ],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
+    },
+    "typecheck": {
+      "dependsOn": ["^typecheck"]
+    },
+    "test": {
+      "dependsOn": ["^test"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["CATALOG_*", "S3_*", "AUTH_*", "OTEL_EXPORTER_OTLP_*"]
+    }
+  }
+}

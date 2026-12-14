@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package execution.v1;
+
+// Internal only. Slice 3 implements execution against these server-owned objects.
+service ReferenceValidationService {
+  rpc ValidateReferenceSolutions(ValidateReferenceSolutionsRequest) returns (ReferenceValidationResult);
+}
+
+message ValidateReferenceSolutionsRequest {
+  string problem_id = 1;
+  uint32 draft_revision = 2;
+  repeated ValidationTestcase testcases = 3;
+  repeated ValidationSolution solutions = 4;
+}
+
+message ValidationTestcase {
+  uint32 ordinal = 1;
+  string input_ref = 2;
+  string expected_ref = 3;
+  string input_hash = 4;
+  string expected_hash = 5;
+}
+
+message ValidationSolution {
+  string language = 1;
+  string code_ref = 2;
+}
+
+message ReferenceValidationResult {
+  // True only when every supplied solution passes every supplied testcase.
+  bool passed = 1;
+}
