@@ -76,6 +76,7 @@ export async function startExecutionWorker(
       delivery: job.delivery,
       verdict: "JUDGE_ERROR",
       results: [],
+      patternIds: [],
     });
   }
 

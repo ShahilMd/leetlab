@@ -37,6 +37,16 @@ export interface GetProgressRequest {
 
 export interface PracticeProgress {
   solvedCount: number;
+  patternLoopsCompleted: number;
+}
+
+export interface PatternLearningRequest {
+  patternId: string;
+}
+
+export interface PatternLearningState {
+  status: string;
+  completedAt?: string | undefined;
 }
 
 export interface GetSubmissionRequest {
@@ -95,6 +105,7 @@ export interface CompleteExecutionRequest {
   delivery: number;
   verdict: string;
   results: ExecutionTestResult[];
+  patternIds: string[];
 }
 
 function createBaseCreateSubmissionRequest(): CreateSubmissionRequest {
@@ -307,13 +318,16 @@ export const GetProgressRequest: MessageFns<GetProgressRequest> = {
 };
 
 function createBasePracticeProgress(): PracticeProgress {
-  return { solvedCount: 0 };
+  return { solvedCount: 0, patternLoopsCompleted: 0 };
 }
 
 export const PracticeProgress: MessageFns<PracticeProgress> = {
   encode(message: PracticeProgress, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
     if (message.solvedCount !== 0) {
       writer.uint32(8).uint32(message.solvedCount);
+    }
+    if (message.patternLoopsCompleted !== 0) {
+      writer.uint32(16).uint32(message.patternLoopsCompleted);
     }
     return writer;
   },
@@ -339,6 +353,14 @@ export const PracticeProgress: MessageFns<PracticeProgress> = {
             message.solvedCount = reader.uint32();
             continue;
           }
+          case 2: {
+            if (tag !== 16) {
+              break;
+            }
+
+            message.patternLoopsCompleted = reader.uint32();
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -358,6 +380,11 @@ export const PracticeProgress: MessageFns<PracticeProgress> = {
         : isSet(object.solved_count)
         ? globalThis.Number(object.solved_count)
         : 0,
+      patternLoopsCompleted: isSet(object.patternLoopsCompleted)
+        ? globalThis.Number(object.patternLoopsCompleted)
+        : isSet(object.pattern_loops_completed)
+        ? globalThis.Number(object.pattern_loops_completed)
+        : 0,
     };
   },
 
@@ -365,6 +392,9 @@ export const PracticeProgress: MessageFns<PracticeProgress> = {
     const obj: any = {};
     if (message.solvedCount !== 0) {
       obj.solvedCount = Math.round(message.solvedCount);
+    }
+    if (message.patternLoopsCompleted !== 0) {
+      obj.patternLoopsCompleted = Math.round(message.patternLoopsCompleted);
     }
     return obj;
   },
@@ -375,6 +405,169 @@ export const PracticeProgress: MessageFns<PracticeProgress> = {
   fromPartial<I extends Exact<DeepPartial<PracticeProgress>, I>>(object: I): PracticeProgress {
     const message = createBasePracticeProgress();
     message.solvedCount = object.solvedCount ?? 0;
+    message.patternLoopsCompleted = object.patternLoopsCompleted ?? 0;
+    return message;
+  },
+};
+
+function createBasePatternLearningRequest(): PatternLearningRequest {
+  return { patternId: "" };
+}
+
+export const PatternLearningRequest: MessageFns<PatternLearningRequest> = {
+  encode(message: PatternLearningRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.patternId !== "") {
+      writer.uint32(10).string(message.patternId);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): PatternLearningRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBasePatternLearningRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.patternId = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): PatternLearningRequest {
+    return {
+      patternId: isSet(object.patternId)
+        ? globalThis.String(object.patternId)
+        : isSet(object.pattern_id)
+        ? globalThis.String(object.pattern_id)
+        : "",
+    };
+  },
+
+  toJSON(message: PatternLearningRequest): unknown {
+    const obj: any = {};
+    if (message.patternId !== "") {
+      obj.patternId = message.patternId;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<PatternLearningRequest>, I>>(base?: I): PatternLearningRequest {
+    return PatternLearningRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<PatternLearningRequest>, I>>(object: I): PatternLearningRequest {
+    const message = createBasePatternLearningRequest();
+    message.patternId = object.patternId ?? "";
+    return message;
+  },
+};
+
+function createBasePatternLearningState(): PatternLearningState {
+  return { status: "", completedAt: undefined };
+}
+
+export const PatternLearningState: MessageFns<PatternLearningState> = {
+  encode(message: PatternLearningState, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.status !== "") {
+      writer.uint32(10).string(message.status);
+    }
+    if (message.completedAt !== undefined) {
+      writer.uint32(18).string(message.completedAt);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): PatternLearningState {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBasePatternLearningState();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.status = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.completedAt = reader.string();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): PatternLearningState {
+    return {
+      status: isSet(object.status) ? globalThis.String(object.status) : "",
+      completedAt: isSet(object.completedAt)
+        ? globalThis.String(object.completedAt)
+        : isSet(object.completed_at)
+        ? globalThis.String(object.completed_at)
+        : undefined,
+    };
+  },
+
+  toJSON(message: PatternLearningState): unknown {
+    const obj: any = {};
+    if (message.status !== "") {
+      obj.status = message.status;
+    }
+    if (message.completedAt !== undefined) {
+      obj.completedAt = message.completedAt;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<PatternLearningState>, I>>(base?: I): PatternLearningState {
+    return PatternLearningState.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<PatternLearningState>, I>>(object: I): PatternLearningState {
+    const message = createBasePatternLearningState();
+    message.status = object.status ?? "";
+    message.completedAt = object.completedAt ?? undefined;
     return message;
   },
 };
@@ -1249,7 +1442,7 @@ export const ExecutionTestResult: MessageFns<ExecutionTestResult> = {
 };
 
 function createBaseCompleteExecutionRequest(): CompleteExecutionRequest {
-  return { id: "", delivery: 0, verdict: "", results: [] };
+  return { id: "", delivery: 0, verdict: "", results: [], patternIds: [] };
 }
 
 export const CompleteExecutionRequest: MessageFns<CompleteExecutionRequest> = {
@@ -1265,6 +1458,9 @@ export const CompleteExecutionRequest: MessageFns<CompleteExecutionRequest> = {
     }
     for (const v of message.results) {
       ExecutionTestResult.encode(v!, writer.uint32(34).fork()).join();
+    }
+    for (const v of message.patternIds) {
+      writer.uint32(42).string(v!);
     }
     return writer;
   },
@@ -1314,6 +1510,14 @@ export const CompleteExecutionRequest: MessageFns<CompleteExecutionRequest> = {
             message.results.push(ExecutionTestResult.decode(reader, reader.uint32()));
             continue;
           }
+          case 5: {
+            if (tag !== 42) {
+              break;
+            }
+
+            message.patternIds.push(reader.string());
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -1334,6 +1538,11 @@ export const CompleteExecutionRequest: MessageFns<CompleteExecutionRequest> = {
       results: globalThis.Array.isArray(object?.results)
         ? object.results.map((e: any) => ExecutionTestResult.fromJSON(e))
         : [],
+      patternIds: globalThis.Array.isArray(object?.patternIds)
+        ? object.patternIds.map((e: any) => globalThis.String(e))
+        : globalThis.Array.isArray(object?.pattern_ids)
+        ? object.pattern_ids.map((e: any) => globalThis.String(e))
+        : [],
     };
   },
 
@@ -1351,6 +1560,9 @@ export const CompleteExecutionRequest: MessageFns<CompleteExecutionRequest> = {
     if (message.results?.length) {
       obj.results = message.results.map((e) => ExecutionTestResult.toJSON(e));
     }
+    if (message.patternIds?.length) {
+      obj.patternIds = message.patternIds;
+    }
     return obj;
   },
 
@@ -1363,6 +1575,7 @@ export const CompleteExecutionRequest: MessageFns<CompleteExecutionRequest> = {
     message.delivery = object.delivery ?? 0;
     message.verdict = object.verdict ?? "";
     message.results = object.results?.map((e) => ExecutionTestResult.fromPartial(e)) || [];
+    message.patternIds = object.patternIds?.map((e) => e) || [];
     return message;
   },
 };
@@ -1378,6 +1591,28 @@ export const SubmissionServiceService = {
     requestDeserialize: (value: Buffer): CreateSubmissionRequest => CreateSubmissionRequest.decode(value),
     responseSerialize: (value: SubmissionView): Buffer => Buffer.from(SubmissionView.encode(value).finish()),
     responseDeserialize: (value: Buffer): SubmissionView => SubmissionView.decode(value),
+  },
+  recordPatternView: {
+    path: "/practice.v1.SubmissionService/RecordPatternView" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: PatternLearningRequest): Buffer =>
+      Buffer.from(PatternLearningRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): PatternLearningRequest => PatternLearningRequest.decode(value),
+    responseSerialize: (value: PatternLearningState): Buffer =>
+      Buffer.from(PatternLearningState.encode(value).finish()),
+    responseDeserialize: (value: Buffer): PatternLearningState => PatternLearningState.decode(value),
+  },
+  getPatternLearning: {
+    path: "/practice.v1.SubmissionService/GetPatternLearning" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: PatternLearningRequest): Buffer =>
+      Buffer.from(PatternLearningRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): PatternLearningRequest => PatternLearningRequest.decode(value),
+    responseSerialize: (value: PatternLearningState): Buffer =>
+      Buffer.from(PatternLearningState.encode(value).finish()),
+    responseDeserialize: (value: Buffer): PatternLearningState => PatternLearningState.decode(value),
   },
   getProgress: {
     path: "/practice.v1.SubmissionService/GetProgress" as const,
@@ -1413,6 +1648,8 @@ export const SubmissionServiceService = {
 
 export interface SubmissionServiceServer extends UntypedServiceImplementation {
   createSubmission: handleUnaryCall<CreateSubmissionRequest, SubmissionView>;
+  recordPatternView: handleUnaryCall<PatternLearningRequest, PatternLearningState>;
+  getPatternLearning: handleUnaryCall<PatternLearningRequest, PatternLearningState>;
   getProgress: handleUnaryCall<GetProgressRequest, PracticeProgress>;
   getSubmission: handleUnaryCall<GetSubmissionRequest, SubmissionView>;
   listProblemSubmissions: handleUnaryCall<ListProblemSubmissionsRequest, ListProblemSubmissionsResponse>;
@@ -1433,6 +1670,36 @@ export interface SubmissionServiceClient extends Client {
     metadata: Metadata,
     options: Partial<CallOptions>,
     callback: (error: ServiceError | null, response: SubmissionView) => void,
+  ): ClientUnaryCall;
+  recordPatternView(
+    request: PatternLearningRequest,
+    callback: (error: ServiceError | null, response: PatternLearningState) => void,
+  ): ClientUnaryCall;
+  recordPatternView(
+    request: PatternLearningRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: PatternLearningState) => void,
+  ): ClientUnaryCall;
+  recordPatternView(
+    request: PatternLearningRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: PatternLearningState) => void,
+  ): ClientUnaryCall;
+  getPatternLearning(
+    request: PatternLearningRequest,
+    callback: (error: ServiceError | null, response: PatternLearningState) => void,
+  ): ClientUnaryCall;
+  getPatternLearning(
+    request: PatternLearningRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: PatternLearningState) => void,
+  ): ClientUnaryCall;
+  getPatternLearning(
+    request: PatternLearningRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: PatternLearningState) => void,
   ): ClientUnaryCall;
   getProgress(
     request: GetProgressRequest,

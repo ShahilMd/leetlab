@@ -114,6 +114,7 @@ export const executionCompleteSchema = z.object({
   delivery: z.number().int().positive().max(2_147_483_647),
   verdict: executionVerdictSchema,
   results: z.array(executionResultSchema).max(100),
+  patternIds: z.array(problemIdSchema).default([]),
 });
 
 export const submissionViewSchema = z.object({
@@ -132,3 +133,8 @@ export const submissionHistoryQuerySchema = z.object({
 });
 export const executionRequestedEventSchema = z.strictObject({ submissionId: problemIdSchema });
 export type SubmissionRequest = z.infer<typeof submissionRequestSchema>;
+
+export const patternLearningStateSchema = z.object({
+  status: z.enum(["NOT_STARTED", "IN_PROGRESS", "MASTERED"]),
+  completedAt: z.iso.datetime().optional(),
+});

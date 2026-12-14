@@ -60,9 +60,44 @@ describe.runIf(Boolean(database))("submission intake with Postgres and JetStream
           practice.close();
           identity.close();
         });
+        const patternId = randomUUID();
+        const unused = async (): Promise<never> => {
+          throw new Error("Unexpected pattern call");
+        };
+        const patternContent = {
+          title: "Two pointers",
+          category: "arrays",
+          difficulty: "EASY",
+          definition: "Use two indices.",
+          complexity: "O(n)",
+          cues: [{ text: "Check sorted input.", example: "Find a pair." }],
+          antiSignals: ["Unsorted values"],
+          pitfalls: ["Avoid using the same index twice."],
+          lessons: [],
+          referenceCode: [{ language: "python", code: "left = 0" }],
+        };
         const app = buildApp({
           identity,
           practice,
+          patterns: {
+            detail: async (slug) => ({
+              summary: {
+                id: patternId,
+                slug,
+                title: patternContent.title,
+                category: patternContent.category,
+                difficulty: patternContent.difficulty,
+                version: 1,
+              },
+              content: patternContent,
+            }),
+            list: unused,
+            linked: unused,
+            create: unused,
+            preview: unused,
+            update: unused,
+            publish: unused,
+          },
           config: {
             jwt,
             cookieSecure: false,
@@ -168,6 +203,25 @@ describe.runIf(Boolean(database))("submission intake with Postgres and JetStream
           : undefined;
         const catalogRpc = new Server();
         cleanup.push(() => catalogRpc.forceShutdown());
+        const expiredPatternId = randomUUID();
+        const beforeView = await fetch(`${gateway}/api/v1/patterns/two-pointers/progress`, {
+          headers: { cookie: `ll_at=${token}` },
+        });
+        expect(beforeView.status).toBe(200);
+        expect(await beforeView.json()).toMatchObject({ data: { status: "NOT_STARTED" } });
+        const view = await fetch(`${gateway}/api/v1/patterns/two-pointers/view`, {
+          method: "POST",
+          headers: { cookie: `ll_at=${token}; ll_csrf=${csrf}`, "x-csrf-token": csrf },
+        });
+        expect(view.status).toBe(200);
+        expect(await view.json()).toMatchObject({ data: { status: "IN_PROGRESS" } });
+        await db.patternLearning.create({
+          data: {
+            userId: actor,
+            patternId: expiredPatternId,
+            viewedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000),
+          },
+        });
         const visibilityCalls: string[] = [];
         registerCatalogExecution(
           catalogRpc,
@@ -178,6 +232,7 @@ describe.runIf(Boolean(database))("submission intake with Postgres and JetStream
                 return {
                   problemId: requestedId,
                   version: 1,
+                  patternIds: [patternId],
                   testcases: Array.from({ length: 10 }, (_, ordinal) => ({
                     ordinal,
                     inputRef: `live:${ordinal}`,
@@ -193,6 +248,7 @@ describe.runIf(Boolean(database))("submission intake with Postgres and JetStream
               return {
                 problemId,
                 version: 1,
+                patternIds: visibility === "HIDDEN" ? [patternId, expiredPatternId] : [],
                 testcases: [
                   {
                     ordinal: 0,
@@ -305,8 +361,29 @@ describe.runIf(Boolean(database))("submission intake with Postgres and JetStream
           headers: { cookie: `ll_at=${token}` },
         });
         expect(progress.status).toBe(200);
-        expect(await progress.json()).toMatchObject({ data: { solvedCount: 1 } });
-        await clients.complete({ id, delivery: 1, verdict: "ACCEPTED", results: [] });
+        expect(await progress.json()).toMatchObject({
+          data: { solvedCount: 1, patternLoopsCompleted: 1 },
+        });
+        await clients.complete({
+          id,
+          delivery: 1,
+          verdict: "ACCEPTED",
+          results: [],
+          patternIds: [patternId],
+        });
+        await expect(practice.getPatternLearning(patternId, token)).resolves.toMatchObject({
+          status: "MASTERED",
+          completedAt: expect.any(String),
+        });
+        await expect(practice.getPatternLearning(expiredPatternId, token)).resolves.toMatchObject({
+          status: "IN_PROGRESS",
+        });
+        await expect(practice.getPatternLearning(patternId, other)).resolves.toMatchObject({
+          status: "NOT_STARTED",
+        });
+        expect(
+          await db.patternLearning.count({ where: { userId: actor, completedAt: { not: null } } }),
+        ).toBe(1);
         expect(await db.solvedProblem.count({ where: { userId: actor } })).toBe(1);
 
         const failure = await post("/submissions", { ...body, code: "force failure" });

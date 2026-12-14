@@ -633,12 +633,12 @@ Errors: `{ "error": { "code": "RESOURCE_EXHAUSTED", "message": "...", "details":
 - Progress: pattern loop detection (view + solve), mastery rules.
 
 **Acceptance**
-- [ ] Pattern detail returns definition, ordered cues, anti-signals, pitfalls, complexity, reference code per language.
+- [x] Pattern detail returns definition, ordered cues, anti-signals, pitfalls, complexity, reference code per language.
 - [ ] Each cue is concrete and checkable (content review checklist).
-- [ ] Linked practice list is ordered and filterable.
-- [ ] Completing read + ≥1 accepted linked problem marks the loop complete exactly once.
-- [ ] Publishing is audited; drafts are invisible publicly.
-- [ ] Cache invalidation on publish works.
+- [x] Linked practice list is ordered and filterable.
+- [x] Completing read + ≥1 accepted linked problem marks the loop complete exactly once.
+- [x] Publishing is audited; drafts are invisible publicly.
+- [x] Cache invalidation on publish works.
 
 **Out of scope:** AI-generated content, community contributions.
 

@@ -10,6 +10,10 @@ export function createCatalogExecutionRepository(db: PrismaClient): CatalogExecu
             where: { id: problemId, status: "PUBLISHED" },
             select: {
               version: true,
+              linkedPatterns: {
+                where: { pattern: { version: { gt: 0 } } },
+                select: { patternId: true },
+              },
               testcases: {
                 where: { visibility },
                 orderBy: { ordinal: "asc" },
@@ -26,7 +30,13 @@ export function createCatalogExecutionRepository(db: PrismaClient): CatalogExecu
           }),
         { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
       );
-      return row ? { problemId, ...row } : null;
+      if (!row) return null;
+      const { linkedPatterns, ...data } = row;
+      return {
+        problemId,
+        ...data,
+        patternIds: visibility === "HIDDEN" ? linkedPatterns.map(({ patternId }) => patternId) : [],
+      };
     },
   };
 }

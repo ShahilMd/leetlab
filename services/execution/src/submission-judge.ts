@@ -21,7 +21,7 @@ export function createSubmissionJudge(
   return async (job: ExecutionJob): Promise<CompleteExecutionRequest> => {
     const signal = AbortSignal.timeout(22_000);
     const base = { id: job.id, delivery: job.delivery };
-    const unavailable = { ...base, verdict: "PROBLEM_UNAVAILABLE", results: [] };
+    const unavailable = { ...base, verdict: "PROBLEM_UNAVAILABLE", results: [], patternIds: [] };
     const language = submissionLanguageSchema.parse(job.language);
     const custom = job.kind === "RUN" && job.stdin !== undefined;
     // A custom run still verifies the problem exists. Only RUN may inspect public cases.
@@ -70,9 +70,15 @@ export function createSubmissionJudge(
       const failure = results.find(
         ({ verdict }) => verdict !== "ACCEPTED" && verdict !== "COMPLETED",
       );
-      return { ...base, verdict: failure?.verdict ?? (custom ? "COMPLETED" : "ACCEPTED"), results };
+      return {
+        ...base,
+        verdict: failure?.verdict ?? (custom ? "COMPLETED" : "ACCEPTED"),
+        results,
+        patternIds: job.kind === "SUBMIT" && !failure ? plan.patternIds : [],
+      };
     } catch (error) {
-      if (signal.aborted) return { ...base, verdict: "TIME_LIMIT_EXCEEDED", results: [] };
+      if (signal.aborted)
+        return { ...base, verdict: "TIME_LIMIT_EXCEEDED", results: [], patternIds: [] };
       throw error;
     }
   };

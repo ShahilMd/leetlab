@@ -13,7 +13,18 @@ export class PracticeService {
   }
 
   async getProgress(userId: string) {
-    return { solvedCount: await this.repository.countSolved(userId) };
+    const [solvedCount, patternLoopsCompleted] = await Promise.all([
+      this.repository.countSolved(userId),
+      this.repository.countPatternLoops(userId),
+    ]);
+    return { solvedCount, patternLoopsCompleted };
+  }
+
+  recordPatternView(userId: string, patternId: string) {
+    return this.repository.recordPatternView(userId, patternId);
+  }
+  getPatternLearning(userId: string, patternId: string) {
+    return this.repository.getPatternLearning(userId, patternId);
   }
 
   async getSubmission(userId: string, id: string) {

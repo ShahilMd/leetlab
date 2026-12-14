@@ -5,6 +5,7 @@ import {
   patternCreateSchema,
   patternDetailSchema,
   patternDraftSchema,
+  patternLearningStateSchema,
   patternListSchema,
   patternProblemListSchema,
   patternSlugSchema,
@@ -18,12 +19,14 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { success } from "../helpers";
 import type { PatternClient } from "../pattern-client";
+import type { PracticeClient } from "../practice-client";
 import { errorEnvelopeSchema, errorResponses, metaSchema, successEnvelope } from "../schemas";
 
 export const patternRoutes: FastifyPluginAsyncZod<{
   patterns: PatternClient;
   cookieSecure: boolean;
-}> = async (app, { patterns, cookieSecure }) => {
+  practice?: PracticeClient;
+}> = async (app, { patterns, cookieSecure, practice }) => {
   const errors = {
     ...errorResponses,
     404: errorEnvelopeSchema,
@@ -118,6 +121,37 @@ export const patternRoutes: FastifyPluginAsyncZod<{
       };
     },
   );
+
+  if (practice) {
+    const schema = {
+      tags,
+      params: slugParams,
+      security: [{ cookieAuth: [] }],
+      response: { ...errors, 200: successEnvelope(patternLearningStateSchema) },
+    };
+    app.post("/patterns/:slug/view", { preHandler: app.authenticate, schema }, async (request) => {
+      const pattern = patternDetailSchema.parse(await patterns.detail(request.params.slug));
+      return success(
+        patternLearningStateSchema.parse(
+          await practice.recordPatternView(pattern.summary.id, token(request)),
+        ),
+        request.id,
+      );
+    });
+    app.get(
+      "/patterns/:slug/progress",
+      { preHandler: app.authenticate, schema },
+      async (request) => {
+        const pattern = patternDetailSchema.parse(await patterns.detail(request.params.slug));
+        return success(
+          patternLearningStateSchema.parse(
+            await practice.getPatternLearning(pattern.summary.id, token(request)),
+          ),
+          request.id,
+        );
+      },
+    );
+  }
 
   app.post(
     "/admin/patterns",

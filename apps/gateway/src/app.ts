@@ -139,6 +139,7 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
     app.register(patternRoutes, {
       prefix: "/api/v1",
       patterns: options.patterns,
+      practice: options.practice,
       cookieSecure: config.cookieSecure,
     });
   }

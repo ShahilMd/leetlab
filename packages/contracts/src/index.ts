@@ -86,6 +86,7 @@ export {
   type ExecutionTestResult,
   type ListProblemSubmissionsRequest,
   type ListProblemSubmissionsResponse,
+  type PatternLearningState,
   type PracticeProgress,
   SubmissionServiceClient,
   type SubmissionServiceServer,
