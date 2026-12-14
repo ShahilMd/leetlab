@@ -15,6 +15,7 @@ export const SUBJECTS = {
   catalogProblemUpdated: "leetlab.catalog.problem.updated.v1",
 
   submissionRequested: "leetlab.execution.requested.v1",
+  submissionDeadLetter: "leetlab.execution.dlq.v1",
   submissionCompleted: "leetlab.execution.completed.v1",
 
   importRequested: "leetlab.practice.import.requested.v1",

@@ -142,6 +142,34 @@ message CatalogVersionSummary {
   string published_at = 4;
 }
 
+// Internal only. The judging path needs the private testcase bundle, which the
+// public CatalogService never returns. Callers authenticate with the shared
+// catalog<->execution token in x-leetlab-internal-token metadata.
+service CatalogExecutionService {
+  rpc GetTestcasesForExecution(GetTestcasesForExecutionRequest) returns (TestcaseBundle);
+}
+
+message GetTestcasesForExecutionRequest {
+  string problem_id = 1;
+  // "HIDDEN" judges a submission, "PUBLIC" runs sample testcases.
+  string visibility = 2;
+}
+
+message ExecutionTestcase {
+  uint32 ordinal = 1;
+  string input_ref = 2;
+  string expected_ref = 3;
+  string input_hash = 4;
+  string expected_hash = 5;
+  uint32 weight = 6;
+}
+
+message TestcaseBundle {
+  string problem_id = 1;
+  uint32 version = 2;
+  repeated ExecutionTestcase testcases = 3;
+}
+
 message ListVersionsResponse {
   repeated CatalogVersionSummary versions = 1;
   uint32 next_cursor = 2;

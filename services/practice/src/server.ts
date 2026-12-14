@@ -45,6 +45,8 @@ export function createPracticeServer(service: PracticeService, jwt: AccessTokenC
       authenticated(metadata, done, (userId) =>
         service.createSubmission(userId, submissionRequestSchema.parse(request)),
       ),
+    getProgress: ({ metadata }, done) =>
+      authenticated(metadata, done, (userId) => service.getProgress(userId)),
     getSubmission: ({ request, metadata }, done) =>
       authenticated(metadata, done, (userId) =>
         service.getSubmission(userId, problemIdSchema.parse(request.id)),

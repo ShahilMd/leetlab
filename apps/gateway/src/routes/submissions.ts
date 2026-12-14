@@ -89,6 +89,22 @@ export const submissionRoutes: FastifyPluginAsyncZod<{
   );
 
   app.get(
+    "/me/progress",
+    {
+      preHandler: app.authenticate,
+      schema: {
+        tags,
+        security,
+        response: {
+          ...responses,
+          200: successEnvelope(z.object({ solvedCount: z.number().int().nonnegative() })),
+        },
+      },
+    },
+    async (request) => success(await practice.progress(token(request)), request.id),
+  );
+
+  app.get(
     "/submissions/:id",
     {
       preHandler: app.authenticate,

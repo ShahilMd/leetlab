@@ -10,8 +10,10 @@ import { createBlobStore } from "./blob-store";
 import { createCatalogCache, invalidateCatalogCache } from "./cache";
 import { startCatalogEvents } from "./catalog-events";
 import { loadCatalogEnv } from "./env";
+import { registerCatalogExecution } from "./execution-rpc";
 import { createReferenceValidator } from "./reference-validator";
 import { createAuthoringRepository } from "./repository/authoring";
+import { createCatalogExecutionRepository } from "./repository/execution";
 import { createCatalogOutbox } from "./repository/outbox";
 import { createCatalogRepository, readCatalogVersion } from "./repository/prisma";
 import { bindServer, createCatalogServer } from "./server";
@@ -62,6 +64,13 @@ const server = createCatalogServer({
   },
   checkReady: () => readCatalogVersion(db),
 });
+if (env.EXECUTION_VALIDATION_SECRET) {
+  registerCatalogExecution(
+    server,
+    createCatalogExecutionRepository(db),
+    env.EXECUTION_VALIDATION_SECRET,
+  );
+}
 let closeEvents: (() => Promise<void>) | undefined;
 let nats: Awaited<ReturnType<typeof connect>> | undefined;
 const address = `${env.CATALOG_GRPC_HOST}:${env.CATALOG_GRPC_PORT}`;

@@ -4,6 +4,7 @@ package practice.v1;
 
 service SubmissionService {
   rpc CreateSubmission(CreateSubmissionRequest) returns (SubmissionView);
+  rpc GetProgress(GetProgressRequest) returns (PracticeProgress);
   rpc GetSubmission(GetSubmissionRequest) returns (SubmissionView);
   rpc ListProblemSubmissions(ListProblemSubmissionsRequest) returns (ListProblemSubmissionsResponse);
 }
@@ -17,6 +18,10 @@ message CreateSubmissionRequest {
   string idempotency_key = 6;
 }
 
+message GetProgressRequest {}
+message PracticeProgress {
+  uint32 solved_count = 1;
+}
 message GetSubmissionRequest {
   string id = 1;
 }
@@ -41,4 +46,37 @@ message SubmissionView {
   string status = 5;
   string created_at = 6;
   optional string verdict = 7;
+  repeated ExecutionTestResult results = 8;
+}
+
+service ExecutionJobService {
+  rpc Claim(ClaimExecutionRequest) returns (ExecutionJob);
+  rpc Complete(CompleteExecutionRequest) returns (ExecutionJob);
+}
+message ClaimExecutionRequest {
+  string id = 1;
+  uint32 delivery = 2;
+}
+message ExecutionJob {
+  string id = 1;
+  string problem_id = 2;
+  string language = 3;
+  string kind = 4;
+  string code = 5;
+  optional string stdin = 6;
+  uint32 delivery = 7;
+  bool terminal = 8;
+}
+message ExecutionTestResult {
+  uint32 ordinal = 1;
+  string verdict = 2;
+  optional string stdout = 3;
+  optional uint32 runtime_ms = 4;
+  optional uint32 memory_kb = 5;
+}
+message CompleteExecutionRequest {
+  string id = 1;
+  uint32 delivery = 2;
+  string verdict = 3;
+  repeated ExecutionTestResult results = 4;
 }

@@ -7,11 +7,24 @@ export interface JudgeCase {
   language: Language;
   code: string;
   stdin: string;
-  expectedOutput: string;
+  expectedOutput?: string;
+}
+
+export interface JudgeResult {
+  verdict:
+    | "ACCEPTED"
+    | "WRONG_ANSWER"
+    | "COMPILATION_ERROR"
+    | "TIME_LIMIT_EXCEEDED"
+    | "RUNTIME_ERROR"
+    | "COMPLETED";
+  stdout?: string;
+  runtimeMs?: number;
+  memoryKb?: number;
 }
 
 export interface Judge {
-  runBatch(cases: JudgeCase[], signal: AbortSignal): Promise<boolean[]>;
+  runBatch(cases: JudgeCase[], signal: AbortSignal): Promise<JudgeResult[]>;
 }
 
 const tokensSchema = z.array(z.object({ token: z.string().uuid() }));
@@ -20,6 +33,8 @@ const resultsSchema = z.object({
     z.object({
       token: z.string().uuid(),
       stdout: z.string().nullable(),
+      time: z.string().nullable().optional(),
+      memory: z.number().int().nonnegative().nullable().optional(),
       status: z.object({ id: z.number().int() }),
     }),
   ),
@@ -85,7 +100,7 @@ export function createJudge0(url: string): Judge {
       const query = new URLSearchParams({
         tokens: tokens.join(","),
         base64_encoded: "true",
-        fields: "token,status,stdout",
+        fields: "token,status,stdout,time,memory",
       });
       let backoff = 100;
       while (!signal.aborted) {
@@ -114,9 +129,29 @@ export function createJudge0(url: string): Judge {
           return tokens.map((token, index) => {
             const run = results.get(token);
             const testcase = cases[index];
-            if (run?.status.id !== 3 || !testcase) return false;
+            if (!run || !testcase) throw new Error("Judge returned an incomplete batch");
+            const status = run.status.id;
+            const seconds = run.time ? Number(run.time) : Number.NaN;
+            const metrics = {
+              runtimeMs:
+                Number.isFinite(seconds) && seconds >= 0 ? Math.round(seconds * 1000) : undefined,
+              memoryKb: run.memory ?? undefined,
+            };
+            if (status === 5) return { ...metrics, verdict: "TIME_LIMIT_EXCEEDED" };
+            if (status === 6) return { ...metrics, verdict: "COMPILATION_ERROR" };
+            if (status === 4) return { ...metrics, verdict: "WRONG_ANSWER" };
+            if (status !== 3) return { ...metrics, verdict: "RUNTIME_ERROR" };
             const stdout = Buffer.from(run.stdout ?? "", "base64").toString("utf8");
-            return normalize(stdout) === normalize(testcase.expectedOutput);
+            if (testcase.expectedOutput === undefined) {
+              return { ...metrics, verdict: "COMPLETED", stdout: stdout.slice(0, 4096) };
+            }
+            return {
+              ...metrics,
+              verdict:
+                normalize(stdout) === normalize(testcase.expectedOutput)
+                  ? "ACCEPTED"
+                  : "WRONG_ANSWER",
+            };
           });
         }
         await delay(backoff + Math.random() * 50, undefined, { signal });

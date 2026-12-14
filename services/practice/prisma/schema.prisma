@@ -37,6 +37,8 @@ model Submission {
   idempotencyKey String
   requestHash    String
   verdict        String?
+  delivery       Int @default(0)
+  results        Json @default("[]")
   createdAt      DateTime         @default(now())
   outbox         ExecutionOutbox?
 
@@ -56,5 +58,16 @@ model ExecutionOutbox {
 
   @@index([deliveredAt, createdAt, submissionId])
   @@map("execution_outbox")
+  @@schema("practice")
+}
+
+
+model SolvedProblem {
+  userId String @db.Uuid
+  problemId String @db.Uuid
+  firstSolvedAt DateTime @default(now())
+
+  @@id([userId, problemId])
+  @@map("solved_problems")
   @@schema("practice")
 }

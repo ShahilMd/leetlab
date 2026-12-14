@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { Server } from "@grpc/grpc-js";
 import { signAccessToken } from "@leetlab/auth";
 import { executionRequestedEventSchema, SUBJECTS } from "@leetlab/contracts";
 import { createLogger } from "@leetlab/observability";
@@ -7,8 +8,14 @@ import { describe, expect, it, vi } from "vitest";
 import { buildApp } from "../../../apps/gateway/src/app";
 import { createIdentityClient } from "../../../apps/gateway/src/identity-client";
 import { createPracticeClient } from "../../../apps/gateway/src/practice-client";
+import { registerCatalogExecution } from "../../catalog/src/execution-rpc";
+import { createExecutionClients } from "../../execution/src/clients";
+import { createSubmissionJudge } from "../../execution/src/submission-judge";
+import { startExecutionWorker } from "../../execution/src/worker";
 import { PrismaClient } from "../node_modules/.prisma/practice-client/index.js";
 import { startExecutionPublisher } from "./events";
+import { registerExecutionJobs } from "./execution-rpc";
+import { createExecutionRepository } from "./repository/execution";
 import { createExecutionOutbox, createSubmissionRepository } from "./repository/prisma";
 import { bindServer, createPracticeServer } from "./server";
 import { PracticeService } from "./service";
@@ -22,7 +29,7 @@ const jwt = {
 const logger = createLogger({ service: "practice-test", level: "silent" });
 
 describe.runIf(Boolean(database))("submission intake with Postgres and JetStream", () => {
-  it("queues jobs exactly once, enforces quotas and ownership, and keeps job data private", async () => {
+  it("queues, judges, retries and completes jobs while keeping private data server-side", async () => {
     const cleanup: (() => unknown | Promise<unknown>)[] = [];
     try {
       const db = new PrismaClient({ datasourceUrl: database });
@@ -34,6 +41,9 @@ describe.runIf(Boolean(database))("submission intake with Postgres and JetStream
       const manager = await nats.jetstreamManager();
       const lastSequence = (await manager.streams.info("EXECUTION_REQUESTS")).state.last_seq;
       const server = createPracticeServer(new PracticeService(createSubmissionRepository(db)), jwt);
+      const secret = "practice-worker-integration-secret-for-tests";
+      const jobs = createExecutionRepository(db);
+      registerExecutionJobs(server, jobs, secret);
       cleanup.push(() => server.forceShutdown());
       const port = await bindServer(server, "127.0.0.1:0");
       const url = `127.0.0.1:${port}`;
@@ -142,8 +152,125 @@ describe.runIf(Boolean(database))("submission intake with Postgres and JetStream
       });
       expect(inputs.map((row) => row.stdin)).toEqual(expect.arrayContaining(["", null]));
       expect(await db.submission.count({ where: { userId: actor } })).toBe(3);
+      const catalogRpc = new Server();
+      cleanup.push(() => catalogRpc.forceShutdown());
+      const visibilityCalls: string[] = [];
+      registerCatalogExecution(
+        catalogRpc,
+        {
+          async getTestcases(requestedId, visibility) {
+            expect(requestedId).toBe(problemId);
+            visibilityCalls.push(visibility);
+            return {
+              problemId,
+              version: 1,
+              testcases: [
+                {
+                  ordinal: 0,
+                  inputRef: `${visibility}:input`,
+                  expectedRef: `${visibility}:expected`,
+                  inputHash: "",
+                  expectedHash: "",
+                  weight: 1,
+                },
+              ],
+            };
+          },
+        },
+        secret,
+      );
+      const catalogPort = await bindServer(catalogRpc, "127.0.0.1:0");
+      const clients = createExecutionClients(url, `127.0.0.1:${catalogPort}`, secret);
+      cleanup.push(() => clients.close());
+      const artifactReads: string[] = [];
+      let failedAttempts = 0;
+      const stopWorker = await startExecutionWorker(
+        nats,
+        clients,
+        createSubmissionJudge(
+          clients,
+          {
+            async read(ref) {
+              artifactReads.push(ref);
+              return ref;
+            },
+          },
+          {
+            async runBatch(cases) {
+              return cases.map((test) => {
+                if (test.code === "force failure") {
+                  failedAttempts++;
+                  throw new Error("Judge fixture unavailable");
+                }
+                if (test.expectedOutput === undefined) {
+                  return { verdict: "COMPLETED", stdout: `stdin=${test.stdin}` };
+                }
+                return { verdict: "ACCEPTED", stdout: "private judge output" };
+              });
+            },
+          },
+        ),
+        logger,
+      );
+      cleanup.push(stopWorker);
+
+      await vi.waitFor(
+        async () => {
+          const records = await db.submission.findMany({ where: { userId: actor } });
+          expect(records).toHaveLength(3);
+          expect(records.every((row) => row.status === "DONE")).toBe(true);
+        },
+        { timeout: 10_000 },
+      );
+      const completed = await fetch(`${gateway}/api/v1/submissions/${id}`, {
+        headers: { cookie: `ll_at=${token}` },
+      });
+      const publicResult = await completed.text();
+      expect(publicResult).not.toContain("private judge output");
+      expect(JSON.parse(publicResult)).toMatchObject({
+        data: {
+          status: "DONE",
+          verdict: "ACCEPTED",
+          results: [{ ordinal: 0, verdict: "ACCEPTED" }],
+        },
+      });
+      expect(visibilityCalls.sort()).toEqual(["HIDDEN", "PUBLIC", "PUBLIC"]);
+      expect(artifactReads.sort()).toEqual([
+        "HIDDEN:expected",
+        "HIDDEN:input",
+        "PUBLIC:expected",
+        "PUBLIC:input",
+      ]);
+      expect(await db.solvedProblem.count({ where: { userId: actor } })).toBe(1);
+      const progress = await fetch(`${gateway}/api/v1/me/progress`, {
+        headers: { cookie: `ll_at=${token}` },
+      });
+      expect(progress.status).toBe(200);
+      expect(await progress.json()).toMatchObject({ data: { solvedCount: 1 } });
+      await clients.complete({ id, delivery: 1, verdict: "ACCEPTED", results: [] });
+      expect(await db.solvedProblem.count({ where: { userId: actor } })).toBe(1);
+
+      const failure = await post("/submissions", { ...body, code: "force failure" });
+      expect(failure.status).toBe(202);
+      const failedId = ((await failure.json()) as { data: { id: string } }).data.id;
+      await vi.waitFor(
+        async () => {
+          const row = await db.submission.findUnique({ where: { id: failedId } });
+          expect(row?.status).toBe("FAILED");
+          expect(row?.verdict).toBe("JUDGE_ERROR");
+        },
+        { timeout: 10_000 },
+      );
+      expect(failedAttempts).toBe(3);
+      const dead = await manager.streams.getMessage("EXECUTION_DEAD_LETTERS", {
+        last_by_subj: SUBJECTS.submissionDeadLetter,
+      });
+      expect(JSON.parse(Buffer.from(dead.data).toString())).toMatchObject({
+        submissionId: failedId,
+        attempts: 3,
+      });
     } finally {
       for (const close of cleanup.reverse()) await close();
     }
-  }, 15_000);
+  }, 30_000);
 });

@@ -32,6 +32,13 @@ export interface CreateSubmissionRequest {
   idempotencyKey: string;
 }
 
+export interface GetProgressRequest {
+}
+
+export interface PracticeProgress {
+  solvedCount: number;
+}
+
 export interface GetSubmissionRequest {
   id: string;
 }
@@ -56,6 +63,38 @@ export interface SubmissionView {
   status: string;
   createdAt: string;
   verdict?: string | undefined;
+  results: ExecutionTestResult[];
+}
+
+export interface ClaimExecutionRequest {
+  id: string;
+  delivery: number;
+}
+
+export interface ExecutionJob {
+  id: string;
+  problemId: string;
+  language: string;
+  kind: string;
+  code: string;
+  stdin?: string | undefined;
+  delivery: number;
+  terminal: boolean;
+}
+
+export interface ExecutionTestResult {
+  ordinal: number;
+  verdict: string;
+  stdout?: string | undefined;
+  runtimeMs?: number | undefined;
+  memoryKb?: number | undefined;
+}
+
+export interface CompleteExecutionRequest {
+  id: string;
+  delivery: number;
+  verdict: string;
+  results: ExecutionTestResult[];
 }
 
 function createBaseCreateSubmissionRequest(): CreateSubmissionRequest {
@@ -211,6 +250,131 @@ export const CreateSubmissionRequest: MessageFns<CreateSubmissionRequest> = {
     message.code = object.code ?? "";
     message.stdin = object.stdin ?? undefined;
     message.idempotencyKey = object.idempotencyKey ?? "";
+    return message;
+  },
+};
+
+function createBaseGetProgressRequest(): GetProgressRequest {
+  return {};
+}
+
+export const GetProgressRequest: MessageFns<GetProgressRequest> = {
+  encode(_: GetProgressRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): GetProgressRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseGetProgressRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(_: any): GetProgressRequest {
+    return {};
+  },
+
+  toJSON(_: GetProgressRequest): unknown {
+    const obj: any = {};
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<GetProgressRequest>, I>>(base?: I): GetProgressRequest {
+    return GetProgressRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<GetProgressRequest>, I>>(_: I): GetProgressRequest {
+    const message = createBaseGetProgressRequest();
+    return message;
+  },
+};
+
+function createBasePracticeProgress(): PracticeProgress {
+  return { solvedCount: 0 };
+}
+
+export const PracticeProgress: MessageFns<PracticeProgress> = {
+  encode(message: PracticeProgress, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.solvedCount !== 0) {
+      writer.uint32(8).uint32(message.solvedCount);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): PracticeProgress {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBasePracticeProgress();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 8) {
+              break;
+            }
+
+            message.solvedCount = reader.uint32();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): PracticeProgress {
+    return {
+      solvedCount: isSet(object.solvedCount)
+        ? globalThis.Number(object.solvedCount)
+        : isSet(object.solved_count)
+        ? globalThis.Number(object.solved_count)
+        : 0,
+    };
+  },
+
+  toJSON(message: PracticeProgress): unknown {
+    const obj: any = {};
+    if (message.solvedCount !== 0) {
+      obj.solvedCount = Math.round(message.solvedCount);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<PracticeProgress>, I>>(base?: I): PracticeProgress {
+    return PracticeProgress.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<PracticeProgress>, I>>(object: I): PracticeProgress {
+    const message = createBasePracticeProgress();
+    message.solvedCount = object.solvedCount ?? 0;
     return message;
   },
 };
@@ -483,7 +647,7 @@ export const ListProblemSubmissionsResponse: MessageFns<ListProblemSubmissionsRe
 };
 
 function createBaseSubmissionView(): SubmissionView {
-  return { id: "", problemId: "", language: "", kind: "", status: "", createdAt: "", verdict: undefined };
+  return { id: "", problemId: "", language: "", kind: "", status: "", createdAt: "", verdict: undefined, results: [] };
 }
 
 export const SubmissionView: MessageFns<SubmissionView> = {
@@ -508,6 +672,9 @@ export const SubmissionView: MessageFns<SubmissionView> = {
     }
     if (message.verdict !== undefined) {
       writer.uint32(58).string(message.verdict);
+    }
+    for (const v of message.results) {
+      ExecutionTestResult.encode(v!, writer.uint32(66).fork()).join();
     }
     return writer;
   },
@@ -581,6 +748,14 @@ export const SubmissionView: MessageFns<SubmissionView> = {
             message.verdict = reader.string();
             continue;
           }
+          case 8: {
+            if (tag !== 66) {
+              break;
+            }
+
+            message.results.push(ExecutionTestResult.decode(reader, reader.uint32()));
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -610,6 +785,9 @@ export const SubmissionView: MessageFns<SubmissionView> = {
         ? globalThis.String(object.created_at)
         : "",
       verdict: isSet(object.verdict) ? globalThis.String(object.verdict) : undefined,
+      results: globalThis.Array.isArray(object?.results)
+        ? object.results.map((e: any) => ExecutionTestResult.fromJSON(e))
+        : [],
     };
   },
 
@@ -636,6 +814,9 @@ export const SubmissionView: MessageFns<SubmissionView> = {
     if (message.verdict !== undefined) {
       obj.verdict = message.verdict;
     }
+    if (message.results?.length) {
+      obj.results = message.results.map((e) => ExecutionTestResult.toJSON(e));
+    }
     return obj;
   },
 
@@ -651,6 +832,537 @@ export const SubmissionView: MessageFns<SubmissionView> = {
     message.status = object.status ?? "";
     message.createdAt = object.createdAt ?? "";
     message.verdict = object.verdict ?? undefined;
+    message.results = object.results?.map((e) => ExecutionTestResult.fromPartial(e)) || [];
+    return message;
+  },
+};
+
+function createBaseClaimExecutionRequest(): ClaimExecutionRequest {
+  return { id: "", delivery: 0 };
+}
+
+export const ClaimExecutionRequest: MessageFns<ClaimExecutionRequest> = {
+  encode(message: ClaimExecutionRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.id !== "") {
+      writer.uint32(10).string(message.id);
+    }
+    if (message.delivery !== 0) {
+      writer.uint32(16).uint32(message.delivery);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ClaimExecutionRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseClaimExecutionRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.id = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 16) {
+              break;
+            }
+
+            message.delivery = reader.uint32();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ClaimExecutionRequest {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "",
+      delivery: isSet(object.delivery) ? globalThis.Number(object.delivery) : 0,
+    };
+  },
+
+  toJSON(message: ClaimExecutionRequest): unknown {
+    const obj: any = {};
+    if (message.id !== "") {
+      obj.id = message.id;
+    }
+    if (message.delivery !== 0) {
+      obj.delivery = Math.round(message.delivery);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ClaimExecutionRequest>, I>>(base?: I): ClaimExecutionRequest {
+    return ClaimExecutionRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ClaimExecutionRequest>, I>>(object: I): ClaimExecutionRequest {
+    const message = createBaseClaimExecutionRequest();
+    message.id = object.id ?? "";
+    message.delivery = object.delivery ?? 0;
+    return message;
+  },
+};
+
+function createBaseExecutionJob(): ExecutionJob {
+  return { id: "", problemId: "", language: "", kind: "", code: "", stdin: undefined, delivery: 0, terminal: false };
+}
+
+export const ExecutionJob: MessageFns<ExecutionJob> = {
+  encode(message: ExecutionJob, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.id !== "") {
+      writer.uint32(10).string(message.id);
+    }
+    if (message.problemId !== "") {
+      writer.uint32(18).string(message.problemId);
+    }
+    if (message.language !== "") {
+      writer.uint32(26).string(message.language);
+    }
+    if (message.kind !== "") {
+      writer.uint32(34).string(message.kind);
+    }
+    if (message.code !== "") {
+      writer.uint32(42).string(message.code);
+    }
+    if (message.stdin !== undefined) {
+      writer.uint32(50).string(message.stdin);
+    }
+    if (message.delivery !== 0) {
+      writer.uint32(56).uint32(message.delivery);
+    }
+    if (message.terminal !== false) {
+      writer.uint32(64).bool(message.terminal);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ExecutionJob {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseExecutionJob();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.id = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.problemId = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.language = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.kind = reader.string();
+            continue;
+          }
+          case 5: {
+            if (tag !== 42) {
+              break;
+            }
+
+            message.code = reader.string();
+            continue;
+          }
+          case 6: {
+            if (tag !== 50) {
+              break;
+            }
+
+            message.stdin = reader.string();
+            continue;
+          }
+          case 7: {
+            if (tag !== 56) {
+              break;
+            }
+
+            message.delivery = reader.uint32();
+            continue;
+          }
+          case 8: {
+            if (tag !== 64) {
+              break;
+            }
+
+            message.terminal = reader.bool();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ExecutionJob {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "",
+      problemId: isSet(object.problemId)
+        ? globalThis.String(object.problemId)
+        : isSet(object.problem_id)
+        ? globalThis.String(object.problem_id)
+        : "",
+      language: isSet(object.language) ? globalThis.String(object.language) : "",
+      kind: isSet(object.kind) ? globalThis.String(object.kind) : "",
+      code: isSet(object.code) ? globalThis.String(object.code) : "",
+      stdin: isSet(object.stdin) ? globalThis.String(object.stdin) : undefined,
+      delivery: isSet(object.delivery) ? globalThis.Number(object.delivery) : 0,
+      terminal: isSet(object.terminal) ? globalThis.Boolean(object.terminal) : false,
+    };
+  },
+
+  toJSON(message: ExecutionJob): unknown {
+    const obj: any = {};
+    if (message.id !== "") {
+      obj.id = message.id;
+    }
+    if (message.problemId !== "") {
+      obj.problemId = message.problemId;
+    }
+    if (message.language !== "") {
+      obj.language = message.language;
+    }
+    if (message.kind !== "") {
+      obj.kind = message.kind;
+    }
+    if (message.code !== "") {
+      obj.code = message.code;
+    }
+    if (message.stdin !== undefined) {
+      obj.stdin = message.stdin;
+    }
+    if (message.delivery !== 0) {
+      obj.delivery = Math.round(message.delivery);
+    }
+    if (message.terminal !== false) {
+      obj.terminal = message.terminal;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ExecutionJob>, I>>(base?: I): ExecutionJob {
+    return ExecutionJob.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ExecutionJob>, I>>(object: I): ExecutionJob {
+    const message = createBaseExecutionJob();
+    message.id = object.id ?? "";
+    message.problemId = object.problemId ?? "";
+    message.language = object.language ?? "";
+    message.kind = object.kind ?? "";
+    message.code = object.code ?? "";
+    message.stdin = object.stdin ?? undefined;
+    message.delivery = object.delivery ?? 0;
+    message.terminal = object.terminal ?? false;
+    return message;
+  },
+};
+
+function createBaseExecutionTestResult(): ExecutionTestResult {
+  return { ordinal: 0, verdict: "", stdout: undefined, runtimeMs: undefined, memoryKb: undefined };
+}
+
+export const ExecutionTestResult: MessageFns<ExecutionTestResult> = {
+  encode(message: ExecutionTestResult, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.ordinal !== 0) {
+      writer.uint32(8).uint32(message.ordinal);
+    }
+    if (message.verdict !== "") {
+      writer.uint32(18).string(message.verdict);
+    }
+    if (message.stdout !== undefined) {
+      writer.uint32(26).string(message.stdout);
+    }
+    if (message.runtimeMs !== undefined) {
+      writer.uint32(32).uint32(message.runtimeMs);
+    }
+    if (message.memoryKb !== undefined) {
+      writer.uint32(40).uint32(message.memoryKb);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): ExecutionTestResult {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseExecutionTestResult();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 8) {
+              break;
+            }
+
+            message.ordinal = reader.uint32();
+            continue;
+          }
+          case 2: {
+            if (tag !== 18) {
+              break;
+            }
+
+            message.verdict = reader.string();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.stdout = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 32) {
+              break;
+            }
+
+            message.runtimeMs = reader.uint32();
+            continue;
+          }
+          case 5: {
+            if (tag !== 40) {
+              break;
+            }
+
+            message.memoryKb = reader.uint32();
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): ExecutionTestResult {
+    return {
+      ordinal: isSet(object.ordinal) ? globalThis.Number(object.ordinal) : 0,
+      verdict: isSet(object.verdict) ? globalThis.String(object.verdict) : "",
+      stdout: isSet(object.stdout) ? globalThis.String(object.stdout) : undefined,
+      runtimeMs: isSet(object.runtimeMs)
+        ? globalThis.Number(object.runtimeMs)
+        : isSet(object.runtime_ms)
+        ? globalThis.Number(object.runtime_ms)
+        : undefined,
+      memoryKb: isSet(object.memoryKb)
+        ? globalThis.Number(object.memoryKb)
+        : isSet(object.memory_kb)
+        ? globalThis.Number(object.memory_kb)
+        : undefined,
+    };
+  },
+
+  toJSON(message: ExecutionTestResult): unknown {
+    const obj: any = {};
+    if (message.ordinal !== 0) {
+      obj.ordinal = Math.round(message.ordinal);
+    }
+    if (message.verdict !== "") {
+      obj.verdict = message.verdict;
+    }
+    if (message.stdout !== undefined) {
+      obj.stdout = message.stdout;
+    }
+    if (message.runtimeMs !== undefined) {
+      obj.runtimeMs = Math.round(message.runtimeMs);
+    }
+    if (message.memoryKb !== undefined) {
+      obj.memoryKb = Math.round(message.memoryKb);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ExecutionTestResult>, I>>(base?: I): ExecutionTestResult {
+    return ExecutionTestResult.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ExecutionTestResult>, I>>(object: I): ExecutionTestResult {
+    const message = createBaseExecutionTestResult();
+    message.ordinal = object.ordinal ?? 0;
+    message.verdict = object.verdict ?? "";
+    message.stdout = object.stdout ?? undefined;
+    message.runtimeMs = object.runtimeMs ?? undefined;
+    message.memoryKb = object.memoryKb ?? undefined;
+    return message;
+  },
+};
+
+function createBaseCompleteExecutionRequest(): CompleteExecutionRequest {
+  return { id: "", delivery: 0, verdict: "", results: [] };
+}
+
+export const CompleteExecutionRequest: MessageFns<CompleteExecutionRequest> = {
+  encode(message: CompleteExecutionRequest, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.id !== "") {
+      writer.uint32(10).string(message.id);
+    }
+    if (message.delivery !== 0) {
+      writer.uint32(16).uint32(message.delivery);
+    }
+    if (message.verdict !== "") {
+      writer.uint32(26).string(message.verdict);
+    }
+    for (const v of message.results) {
+      ExecutionTestResult.encode(v!, writer.uint32(34).fork()).join();
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): CompleteExecutionRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseCompleteExecutionRequest();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.id = reader.string();
+            continue;
+          }
+          case 2: {
+            if (tag !== 16) {
+              break;
+            }
+
+            message.delivery = reader.uint32();
+            continue;
+          }
+          case 3: {
+            if (tag !== 26) {
+              break;
+            }
+
+            message.verdict = reader.string();
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.results.push(ExecutionTestResult.decode(reader, reader.uint32()));
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+
+  fromJSON(object: any): CompleteExecutionRequest {
+    return {
+      id: isSet(object.id) ? globalThis.String(object.id) : "",
+      delivery: isSet(object.delivery) ? globalThis.Number(object.delivery) : 0,
+      verdict: isSet(object.verdict) ? globalThis.String(object.verdict) : "",
+      results: globalThis.Array.isArray(object?.results)
+        ? object.results.map((e: any) => ExecutionTestResult.fromJSON(e))
+        : [],
+    };
+  },
+
+  toJSON(message: CompleteExecutionRequest): unknown {
+    const obj: any = {};
+    if (message.id !== "") {
+      obj.id = message.id;
+    }
+    if (message.delivery !== 0) {
+      obj.delivery = Math.round(message.delivery);
+    }
+    if (message.verdict !== "") {
+      obj.verdict = message.verdict;
+    }
+    if (message.results?.length) {
+      obj.results = message.results.map((e) => ExecutionTestResult.toJSON(e));
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<CompleteExecutionRequest>, I>>(base?: I): CompleteExecutionRequest {
+    return CompleteExecutionRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<CompleteExecutionRequest>, I>>(object: I): CompleteExecutionRequest {
+    const message = createBaseCompleteExecutionRequest();
+    message.id = object.id ?? "";
+    message.delivery = object.delivery ?? 0;
+    message.verdict = object.verdict ?? "";
+    message.results = object.results?.map((e) => ExecutionTestResult.fromPartial(e)) || [];
     return message;
   },
 };
@@ -666,6 +1378,15 @@ export const SubmissionServiceService = {
     requestDeserialize: (value: Buffer): CreateSubmissionRequest => CreateSubmissionRequest.decode(value),
     responseSerialize: (value: SubmissionView): Buffer => Buffer.from(SubmissionView.encode(value).finish()),
     responseDeserialize: (value: Buffer): SubmissionView => SubmissionView.decode(value),
+  },
+  getProgress: {
+    path: "/practice.v1.SubmissionService/GetProgress" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: GetProgressRequest): Buffer => Buffer.from(GetProgressRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): GetProgressRequest => GetProgressRequest.decode(value),
+    responseSerialize: (value: PracticeProgress): Buffer => Buffer.from(PracticeProgress.encode(value).finish()),
+    responseDeserialize: (value: Buffer): PracticeProgress => PracticeProgress.decode(value),
   },
   getSubmission: {
     path: "/practice.v1.SubmissionService/GetSubmission" as const,
@@ -692,6 +1413,7 @@ export const SubmissionServiceService = {
 
 export interface SubmissionServiceServer extends UntypedServiceImplementation {
   createSubmission: handleUnaryCall<CreateSubmissionRequest, SubmissionView>;
+  getProgress: handleUnaryCall<GetProgressRequest, PracticeProgress>;
   getSubmission: handleUnaryCall<GetSubmissionRequest, SubmissionView>;
   listProblemSubmissions: handleUnaryCall<ListProblemSubmissionsRequest, ListProblemSubmissionsResponse>;
 }
@@ -711,6 +1433,21 @@ export interface SubmissionServiceClient extends Client {
     metadata: Metadata,
     options: Partial<CallOptions>,
     callback: (error: ServiceError | null, response: SubmissionView) => void,
+  ): ClientUnaryCall;
+  getProgress(
+    request: GetProgressRequest,
+    callback: (error: ServiceError | null, response: PracticeProgress) => void,
+  ): ClientUnaryCall;
+  getProgress(
+    request: GetProgressRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: PracticeProgress) => void,
+  ): ClientUnaryCall;
+  getProgress(
+    request: GetProgressRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: PracticeProgress) => void,
   ): ClientUnaryCall;
   getSubmission(
     request: GetSubmissionRequest,
@@ -750,6 +1487,77 @@ export const SubmissionServiceClient = makeGenericClientConstructor(
 ) as unknown as {
   new (address: string, credentials: ChannelCredentials, options?: Partial<ClientOptions>): SubmissionServiceClient;
   service: typeof SubmissionServiceService;
+  serviceName: string;
+};
+
+export type ExecutionJobServiceService = typeof ExecutionJobServiceService;
+export const ExecutionJobServiceService = {
+  claim: {
+    path: "/practice.v1.ExecutionJobService/Claim" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: ClaimExecutionRequest): Buffer =>
+      Buffer.from(ClaimExecutionRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): ClaimExecutionRequest => ClaimExecutionRequest.decode(value),
+    responseSerialize: (value: ExecutionJob): Buffer => Buffer.from(ExecutionJob.encode(value).finish()),
+    responseDeserialize: (value: Buffer): ExecutionJob => ExecutionJob.decode(value),
+  },
+  complete: {
+    path: "/practice.v1.ExecutionJobService/Complete" as const,
+    requestStream: false as const,
+    responseStream: false as const,
+    requestSerialize: (value: CompleteExecutionRequest): Buffer =>
+      Buffer.from(CompleteExecutionRequest.encode(value).finish()),
+    requestDeserialize: (value: Buffer): CompleteExecutionRequest => CompleteExecutionRequest.decode(value),
+    responseSerialize: (value: ExecutionJob): Buffer => Buffer.from(ExecutionJob.encode(value).finish()),
+    responseDeserialize: (value: Buffer): ExecutionJob => ExecutionJob.decode(value),
+  },
+} as const;
+
+export interface ExecutionJobServiceServer extends UntypedServiceImplementation {
+  claim: handleUnaryCall<ClaimExecutionRequest, ExecutionJob>;
+  complete: handleUnaryCall<CompleteExecutionRequest, ExecutionJob>;
+}
+
+export interface ExecutionJobServiceClient extends Client {
+  claim(
+    request: ClaimExecutionRequest,
+    callback: (error: ServiceError | null, response: ExecutionJob) => void,
+  ): ClientUnaryCall;
+  claim(
+    request: ClaimExecutionRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: ExecutionJob) => void,
+  ): ClientUnaryCall;
+  claim(
+    request: ClaimExecutionRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: ExecutionJob) => void,
+  ): ClientUnaryCall;
+  complete(
+    request: CompleteExecutionRequest,
+    callback: (error: ServiceError | null, response: ExecutionJob) => void,
+  ): ClientUnaryCall;
+  complete(
+    request: CompleteExecutionRequest,
+    metadata: Metadata,
+    callback: (error: ServiceError | null, response: ExecutionJob) => void,
+  ): ClientUnaryCall;
+  complete(
+    request: CompleteExecutionRequest,
+    metadata: Metadata,
+    options: Partial<CallOptions>,
+    callback: (error: ServiceError | null, response: ExecutionJob) => void,
+  ): ClientUnaryCall;
+}
+
+export const ExecutionJobServiceClient = makeGenericClientConstructor(
+  ExecutionJobServiceService,
+  "practice.v1.ExecutionJobService",
+) as unknown as {
+  new (address: string, credentials: ChannelCredentials, options?: Partial<ClientOptions>): ExecutionJobServiceClient;
+  service: typeof ExecutionJobServiceService;
   serviceName: string;
 };
 

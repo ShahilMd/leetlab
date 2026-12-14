@@ -2,6 +2,7 @@ import { credentials, Metadata } from "@grpc/grpc-js";
 import {
   type ListProblemSubmissionsRequest,
   type ListProblemSubmissionsResponse,
+  type PracticeProgress,
   type SubmissionRequest,
   SubmissionServiceClient,
   type SubmissionView,
@@ -10,6 +11,7 @@ import { invoke } from "./grpc-client";
 
 export interface PracticeClient {
   create(input: SubmissionRequest, token: string): Promise<SubmissionView>;
+  progress(token: string): Promise<PracticeProgress>;
   get(id: string, token: string): Promise<SubmissionView>;
   history(
     input: ListProblemSubmissionsRequest,
@@ -28,6 +30,7 @@ export function createPracticeClient(url: string): PracticeClient & { close(): v
   return {
     create: (input, token) =>
       invoke(client.createSubmission.bind(client), input, 2000, authorization(token)),
+    progress: (token) => invoke(client.getProgress.bind(client), {}, 500, authorization(token)),
     get: (id, token) =>
       invoke(client.getSubmission.bind(client), { id }, 500, authorization(token)),
     history: (input, token) =>
