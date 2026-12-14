@@ -613,7 +613,7 @@ Errors: `{ "error": { "code": "RESOURCE_EXHAUSTED", "message": "...", "details":
 - [x] `SUBMIT` uses server-side hidden testcases. The API rejects caller-supplied expected output.
 - [x] `RUN` uses public testcases or custom stdin.
 - [ ] A submission with 10 tests reaches a verdict in p95 < 8 s under target load.
-- [ ] Live CodeBox timeout and latency verification. Fixture tests cover authentication, bounded retries and dead-letter delivery.
+- [x] Live CodeBox smoke covers four languages, a ten-case batch and timeout mapping. A gateway-to-verdict test uses live CodeBox with local Postgres and JetStream. The p95 load targets are tracked separately above.
 - [x] A claimed job is redelivered and completed once after its worker disconnects without acknowledgement.
 - [x] Accepted submissions record solved progress once per user and problem. Result replays leave the solved count unchanged.
 
