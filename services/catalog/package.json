@@ -1,0 +1,41 @@
+{
+  "name": "@leetlab/catalog-service",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "prisma generate && tsup",
+    "start": "node dist/index.js",
+    "typecheck": "prisma generate && tsc --noEmit",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:studio": "prisma studio",
+    "test:integration": "prisma generate && vitest run src/catalog.integration.test.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@grpc/grpc-js": "^1.14.0",
+    "@leetlab/auth": "workspace:*",
+    "@leetlab/config": "workspace:*",
+    "@leetlab/contracts": "workspace:*",
+    "@leetlab/errors": "workspace:*",
+    "@leetlab/observability": "workspace:*",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.302.0",
+    "@opentelemetry/sdk-node": "^0.302.0",
+    "@prisma/client": "6.19.3",
+    "ioredis": "^6.1.1",
+    "nats": "^2.29.3",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "prisma": "6.19.3",
+    "tsup": "^8.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.0.0"
+  }
+}

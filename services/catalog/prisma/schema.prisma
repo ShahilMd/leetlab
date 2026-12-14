@@ -1,0 +1,168 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/catalog-client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("CATALOG_DATABASE_URL")
+  schemas  = ["catalog"]
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+
+  @@schema("catalog")
+}
+
+enum ProblemSource {
+  LEETCODE
+  GFG
+  HACKERRANK
+  ORIGINAL
+
+  @@schema("catalog")
+}
+
+enum ProblemStatus {
+  DRAFT
+  PUBLISHED
+
+  @@schema("catalog")
+}
+
+enum TestCaseVisibility {
+  PUBLIC
+  HIDDEN
+
+  @@schema("catalog")
+}
+
+model Problem {
+  id                 String              @id @default(uuid()) @db.Uuid
+  slug               String              @unique
+  title              String
+  source             ProblemSource
+  sourceProblemId    String              @map("source_problem_id")
+  sourceUrl          String              @map("source_url")
+  statement          String
+  constraints        String[]
+  difficulty         Difficulty
+  tags               String[]
+  patternSlugs       String[]            @default([]) @map("pattern_slugs")
+  status             ProblemStatus       @default(DRAFT)
+  version            Int                 @default(1)
+  examples           ProblemExample[]
+  templates          ProblemTemplate[]
+  testcases          TestCase[]
+  referenceSolutions ReferenceSolution[]
+
+  @@unique([source, sourceProblemId])
+  @@index([status, id])
+  @@index([status, difficulty, id])
+  @@index([status, source, id])
+  @@index([tags], type: Gin)
+  @@index([patternSlugs], type: Gin)
+  @@map("problems")
+  @@schema("catalog")
+}
+
+model ProblemExample {
+  problemId   String  @map("problem_id") @db.Uuid
+  ordinal     Int
+  input       String
+  output      String
+  explanation String  @default("")
+  problem     Problem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+
+  @@id([problemId, ordinal])
+  @@map("problem_examples")
+  @@schema("catalog")
+}
+
+model ProblemTemplate {
+  problemId String  @map("problem_id") @db.Uuid
+  language  String
+  code      String
+  problem   Problem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+
+  @@id([problemId, language])
+  @@map("problem_templates")
+  @@schema("catalog")
+}
+
+model TestCase {
+  problemId    String             @map("problem_id") @db.Uuid
+  ordinal      Int
+  visibility   TestCaseVisibility
+  inputRef     String             @map("input_ref")
+  expectedRef  String             @map("expected_ref")
+  inputHash    String             @map("input_hash")
+  expectedHash String             @map("expected_hash")
+  sizeBytes    Int                @map("size_bytes")
+  weight       Int                @default(1)
+  problem      Problem            @relation(fields: [problemId], references: [id], onDelete: Cascade)
+
+  @@id([problemId, ordinal])
+  @@map("testcases")
+  @@schema("catalog")
+}
+
+model ReferenceSolution {
+  problemId   String    @map("problem_id") @db.Uuid
+  language    String
+  codeRef     String    @map("code_ref")
+  validatedAt DateTime? @map("validated_at")
+  validatedBy String?   @map("validated_by") @db.Uuid
+  problem     Problem   @relation(fields: [problemId], references: [id], onDelete: Cascade)
+
+  @@id([problemId, language])
+  @@map("reference_solutions")
+  @@schema("catalog")
+}
+
+model CatalogDraft {
+  id                String    @id @default(uuid()) @db.Uuid
+  revision          Int       @default(1)
+  publishedVersion  Int       @default(0)
+  publishedRevision Int       @default(0)
+  content           Json
+  testcases         Json      @default("[]")
+  solutions         Json      @default("[]")
+  updatedBy         String?   @db.Uuid
+  updatedAt         DateTime  @updatedAt
+  deletedAt         DateTime?
+
+  @@map("catalog_drafts")
+  @@schema("catalog")
+}
+
+model CatalogVersion {
+  problemId   String    @db.Uuid
+  version     Int
+  revision    Int
+  snapshot    Json
+  publishedBy String?   @db.Uuid
+  publishedAt DateTime? @default(now())
+
+  @@id([problemId, version])
+  @@map("catalog_versions")
+  @@schema("catalog")
+}
+
+model CatalogOutbox {
+  id          String    @id @default(uuid()) @db.Uuid
+  problemId   String    @db.Uuid
+  version     Int
+  subject     String
+  operation   String
+  actorId     String    @db.Uuid
+  createdAt   DateTime  @default(now())
+  deliveredAt DateTime?
+
+  @@index([deliveredAt, createdAt, id])
+  @@map("catalog_outbox")
+  @@schema("catalog")
+}

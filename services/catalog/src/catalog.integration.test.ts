@@ -1,0 +1,362 @@
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { createServer, get } from "node:http";
+import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { Metadata, Server, ServerCredentials, status } from "@grpc/grpc-js";
+import { signAccessToken } from "@leetlab/auth";
+import { loadDotenv } from "@leetlab/config";
+import {
+  type ReferenceValidationServiceServer,
+  ReferenceValidationServiceService,
+  type ValidateReferenceSolutionsRequest,
+} from "@leetlab/contracts";
+import { createLogger } from "@leetlab/observability";
+import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
+import { NodeSDK } from "@opentelemetry/sdk-node";
+import { Redis } from "ioredis";
+import { connect } from "nats";
+import { describe, expect, it, vi } from "vitest";
+import { buildApp } from "../../../apps/gateway/src/app";
+import { createCatalogAdminClient } from "../../../apps/gateway/src/catalog-admin-client";
+import { createCatalogClient } from "../../../apps/gateway/src/catalog-client";
+import { createIdentityClient } from "../../../apps/gateway/src/identity-client";
+import { PrismaClient } from "../node_modules/.prisma/catalog-client/index.js";
+import { registerAdminRpc } from "./admin-rpc";
+import { createCatalogAuthoring } from "./authoring";
+import { createBlobStore } from "./blob-store";
+import { createCatalogCache, invalidateCatalogCache } from "./cache";
+import { startCatalogEvents } from "./catalog-events";
+import { createReferenceValidator } from "./reference-validator";
+import { createCatalogRepository } from "./repository";
+import { createCatalogServer } from "./server";
+
+loadDotenv();
+
+const database = process.env.CATALOG_INTEGRATION_DATABASE_URL;
+if (!database)
+  throw new Error("Set CATALOG_INTEGRATION_DATABASE_URL to an isolated, migrated database");
+const jwt = {
+  secret: "catalog-integration-secret-at-least-32-characters",
+  issuer: "test",
+  audience: "test",
+};
+const logger = createLogger({ service: "catalog-integration", level: "silent" });
+
+function bind(server: Server): Promise<string> {
+  return new Promise((resolve, reject) =>
+    server.bindAsync("127.0.0.1:0", ServerCredentials.createInsecure(), (error, port) =>
+      error ? reject(error) : resolve(`127.0.0.1:${port}`),
+    ),
+  );
+}
+
+describe("catalog authoring over HTTP and gRPC", () => {
+  it("publishes validated immutable revisions, keeps private blobs private, and invalidates cached reads", async () => {
+    const cleanup: (() => unknown | Promise<unknown>)[] = [];
+
+    try {
+      const receivedTraces: Buffer[] = [];
+      const collector = createServer((request, response) => {
+        const chunks: Buffer[] = [];
+        request.on("data", (chunk: Buffer) => chunks.push(chunk));
+        request.on("end", () => {
+          receivedTraces.push(Buffer.concat(chunks));
+          response.end("{}");
+        });
+      });
+      collector.listen(0, "127.0.0.1");
+      await once(collector, "listening");
+      cleanup.push(() => collector.close());
+      const collectorAddress = collector.address();
+      if (!collectorAddress || typeof collectorAddress === "string") {
+        throw new Error("Missing test collector address");
+      }
+      const telemetry = new NodeSDK({
+        serviceName: "catalog-test",
+        traceExporter: new OTLPTraceExporter({
+          url: `http://127.0.0.1:${collectorAddress.port}/v1/traces`,
+        }),
+      });
+      telemetry.start();
+      cleanup.push(() => telemetry.shutdown());
+
+      const db = new PrismaClient({ datasourceUrl: database });
+      cleanup.push(() => db.$disconnect());
+
+      const redis = new Redis(process.env.REDIS_URL ?? "redis://localhost:6379");
+      cleanup.push(() => redis.quit());
+      const nats = await connect({ servers: process.env.NATS_URL ?? "nats://localhost:4222" });
+      cleanup.push(() => nats.drain());
+      const closeEvents = await startCatalogEvents(
+        db,
+        nats,
+        () => invalidateCatalogCache(redis),
+        logger,
+      );
+      cleanup.push(closeEvents);
+      const storage = new S3Client({
+        endpoint: process.env.S3_ENDPOINT ?? "http://localhost:9000",
+        region: process.env.S3_REGION ?? "us-east-1",
+        forcePathStyle: true,
+        credentials: {
+          accessKeyId: process.env.S3_ACCESS_KEY ?? "leetlab",
+          secretAccessKey: process.env.S3_SECRET_KEY ?? "leetlab_dev_secret",
+        },
+      });
+      cleanup.push(() => storage.destroy());
+      const bucket = process.env.S3_BUCKET ?? "leetlab";
+
+      let allowValidation = false;
+      let blockValidation: Promise<void> | undefined;
+      const validationRequests: ValidateReferenceSolutionsRequest[] = [];
+      const validationServer = new Server();
+      cleanup.push(() => validationServer.forceShutdown());
+      const validationHandlers: ReferenceValidationServiceServer = {
+        async validateReferenceSolutions({ request }, done) {
+          validationRequests.push(request);
+          await blockValidation;
+          done(null, { passed: allowValidation });
+        },
+      };
+      validationServer.addService(ReferenceValidationServiceService, validationHandlers);
+      const validator = createReferenceValidator(await bind(validationServer));
+      cleanup.push(() => validator.close());
+
+      const authoring = createCatalogAuthoring(db, createBlobStore(storage, bucket), validator);
+      const repository = createCatalogCache(redis, createCatalogRepository(db));
+      const catalogServer = createCatalogServer(repository, logger);
+      cleanup.push(() => catalogServer.forceShutdown());
+      registerAdminRpc(catalogServer, authoring, jwt, logger);
+      const address = await bind(catalogServer);
+      const catalogAdmin = createCatalogAdminClient(address);
+      const catalog = createCatalogClient(address);
+      const identity = createIdentityClient(address);
+      cleanup.push(() => {
+        catalogAdmin.close();
+        catalog.close();
+        identity.close();
+      });
+      const app = buildApp({
+        identity,
+        catalog,
+        catalogAdmin,
+        config: {
+          jwt,
+          cookieSecure: false,
+          accessTtlSeconds: 900,
+          refreshTtlSeconds: 2_592_000,
+          corsOrigin: "http://localhost:3000",
+          rateLimitMax: 1000,
+          trustProxy: false,
+          ipHashSecret: jwt.secret,
+        },
+      });
+      cleanup.push(() => app.close());
+
+      const actor = randomUUID();
+      const { token: adminToken } = await signAccessToken(
+        { userId: actor, role: "ADMIN", email: "admin@example.com" },
+        jwt,
+      );
+      const { token: userToken } = await signAccessToken(
+        { userId: randomUUID(), role: "USER", email: "user@example.com" },
+        jwt,
+      );
+      const csrf = (await app.inject("/api/v1/auth/csrf")).json().data.token as string;
+      const base = "/api/v1/admin/problems";
+      const key = randomUUID();
+      const content = {
+        title: "Pair Sum",
+        slug: key,
+        source: "ORIGINAL",
+        sourceProblemId: key,
+        sourceUrl: "",
+        difficulty: "EASY",
+        statement: "Find a pair.",
+        tags: [key],
+        patternSlugs: ["two-pointers"],
+        constraints: [],
+        examples: [],
+        templates: [],
+      };
+      const mutate = (
+        method: "POST" | "PUT" | "DELETE",
+        url: string,
+        payload: object,
+        token = adminToken,
+      ) =>
+        app.inject({
+          method,
+          url,
+          payload,
+          headers: { "x-csrf-token": csrf },
+          cookies: { ll_at: token, ll_csrf: csrf },
+        });
+
+      expect((await mutate("POST", base, content, userToken)).statusCode).toBe(403);
+      expect(
+        (
+          await app.inject({
+            method: "POST",
+            url: base,
+            payload: content,
+            cookies: { ll_at: adminToken },
+          })
+        ).statusCode,
+      ).toBe(403);
+      await expect(
+        catalogAdmin.create({ ...content, source: "ORIGINAL", difficulty: "EASY" }, userToken),
+      ).rejects.toMatchObject({
+        code: "FORBIDDEN",
+        cause: expect.objectContaining({
+          code: status.PERMISSION_DENIED,
+          metadata: expect.any(Metadata),
+        }),
+      });
+      const created = await mutate("POST", base, content);
+      expect(created.statusCode, created.body).toBe(201);
+      const { id } = created.json().data as { id: string };
+      const detail = `/api/v1/problems/${id}`;
+      const list = `/api/v1/problems?tag=${key}`;
+      expect((await app.inject(detail)).statusCode).toBe(404);
+      expect((await app.inject(list)).json().data).toEqual([]);
+
+      const testcases = [
+        {
+          visibility: "HIDDEN",
+          input: "PRIVATE INPUT",
+          expectedOutput: "PRIVATE OUTPUT",
+          weight: 1,
+        },
+      ];
+      const cases = await mutate("POST", `${base}/${id}/testcases`, {
+        expectedRevision: 1,
+        testcases,
+      });
+      expect(cases.statusCode, cases.body).toBe(200);
+      expect(cases.body).not.toContain("PRIVATE");
+      expect(
+        (await mutate("PUT", `${base}/${id}`, { expectedRevision: 1, content })).statusCode,
+      ).toBe(409);
+
+      const solutions = [{ language: "python", code: "PRIVATE SOLUTION" }];
+      const stored = await mutate("PUT", `${base}/${id}/reference-solutions`, {
+        expectedRevision: 2,
+        solutions,
+      });
+      expect(stored.statusCode, stored.body).toBe(200);
+      const publish = (expectedRevision: number) =>
+        mutate("POST", `${base}/${id}/publish`, { expectedRevision });
+      expect((await publish(3)).statusCode).toBe(400);
+      expect((await app.inject(detail)).statusCode).toBe(404);
+
+      const [validation] = validationRequests;
+      expect(validation).toMatchObject({ problemId: id, draftRevision: 3 });
+      if (!validation) throw new Error("Missing validation request");
+      const expected = validation.testcases[0]?.expectedRef;
+      const solution = validation.solutions[0]?.codeRef;
+      for (const [key, bytes] of [
+        [expected, "PRIVATE OUTPUT"],
+        [solution, "PRIVATE SOLUTION"],
+      ]) {
+        expect(key).toMatch(/^catalog\/sha256\/[a-f0-9]{64}$/);
+        const object = await storage.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+        expect(await object.Body?.transformToString()).toBe(bytes);
+        const endpoint = process.env.S3_ENDPOINT ?? "http://localhost:9000";
+        const anonymousStatus = await new Promise((resolve, reject) => {
+          get(new URL(`/${bucket}/${key}`, endpoint), (response) => {
+            response.resume();
+            resolve(response.statusCode);
+          }).on("error", reject);
+        });
+        expect(anonymousStatus).toBe(403);
+      }
+
+      allowValidation = true;
+      const first = await publish(3);
+      expect(first.statusCode, first.body).toBe(200);
+      expect(first.json().data).toEqual({ id, version: 1, revision: 4 });
+      await vi.waitFor(async () => {
+        const result = await app.inject(list);
+        expect(result.json().data).toMatchObject([{ id, title: "Pair Sum" }]);
+      });
+      const publicDetail = await app.inject(detail);
+      expect(publicDetail.statusCode).toBe(200);
+      expect(publicDetail.body).not.toMatch(/PRIVATE|testcases|referenceSolutions|sha256/);
+
+      const changedContent = { ...content, title: "Revised Pair Sum" };
+      expect(
+        (await mutate("PUT", `${base}/${id}`, { expectedRevision: 4, content: changedContent }))
+          .statusCode,
+      ).toBe(200);
+      expect((await app.inject(detail)).json().data.title).toBe("Pair Sum");
+
+      let unblockValidation = () => {};
+      blockValidation = new Promise<void>((resolve) => {
+        unblockValidation = resolve;
+      });
+      const racingPublish = publish(5);
+      try {
+        await vi.waitFor(() => expect(validationRequests.at(-1)?.draftRevision).toBe(5));
+        expect(
+          (
+            await mutate("PUT", `${base}/${id}`, {
+              expectedRevision: 5,
+              content: { ...changedContent, title: "Final Pair Sum" },
+            })
+          ).statusCode,
+        ).toBe(200);
+      } finally {
+        unblockValidation();
+        blockValidation = undefined;
+      }
+      expect((await racingPublish).statusCode).toBe(409);
+
+      const second = await publish(6);
+      expect(second.statusCode, second.body).toBe(200);
+      expect(second.json().data).toEqual({ id, version: 2, revision: 7 });
+      await vi.waitFor(async () =>
+        expect((await app.inject(detail)).json().data.title).toBe("Final Pair Sum"),
+      );
+      const history = await db.catalogVersion.findMany({
+        where: { problemId: id },
+        orderBy: { version: "asc" },
+      });
+      expect(history).toMatchObject([
+        { version: 1, publishedBy: actor, snapshot: { content: { title: "Pair Sum" } } },
+        { version: 2, publishedBy: actor, snapshot: { content: { title: "Final Pair Sum" } } },
+      ]);
+      expect((await mutate("DELETE", `${base}/${id}`, { expectedRevision: 7 })).statusCode).toBe(
+        200,
+      );
+      await vi.waitFor(async () => expect((await app.inject(detail)).statusCode).toBe(404));
+      expect(await db.catalogVersion.count({ where: { problemId: id } })).toBe(2);
+      const versions = await app.inject({
+        url: `${base}/${id}/versions?limit=1`,
+        cookies: { ll_at: adminToken },
+      });
+      expect(versions.statusCode, versions.body).toBe(200);
+      expect(versions.json()).toMatchObject({
+        data: [{ version: 2, publishedBy: actor }],
+        meta: { cursor: 2 },
+      });
+      const previous = await app.inject({
+        url: `${base}/${id}/versions?limit=1&cursor=2`,
+        cookies: { ll_at: adminToken },
+      });
+      expect(previous.json()).toMatchObject({
+        data: [{ version: 1, publishedBy: actor }],
+        meta: { cursor: null },
+      });
+
+      await vi.waitFor(
+        () => {
+          expect(Buffer.concat(receivedTraces).includes("catalog.cache.invalidate")).toBe(true);
+        },
+        { timeout: 8_000, interval: 100 },
+      );
+    } finally {
+      for (const close of cleanup.reverse()) await close();
+    }
+  }, 30_000);
+});
